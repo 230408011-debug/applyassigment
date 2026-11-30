@@ -1,111 +1,111 @@
-import test from 'node:test';
+import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import * as store from '../booksStore.js';
+import mongoose from 'mongoose';
+import { execFileSync } from 'node:child_process';
+import { createApp } from '../app.js';
+import { connectDatabase } from '../db.js';
+import Book from '../models/Book.js';
+import Author from '../models/Author.js';
 
-const base = 'http://localhost:3191';
-async function start() {
-  const child = spawn(process.execPath, ['server.js'], { cwd: new URL('../', import.meta.url), env: { ...process.env, PORT: '3191', CLIENT_ORIGIN: 'http://localhost:5179' }, stdio: ['ignore', 'pipe', 'pipe'] });
-  let output = '';
-  child.stdout.on('data', (chunk) => { output += chunk; });
-  child.stderr.on('data', (chunk) => { output += chunk; });
-  for (let i = 0; i < 100; i++) {
-    if (output.includes('Reading List API:')) return child;
-    if (child.exitCode !== null) throw new Error(output);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  child.kill(); throw new Error('Server startup timed out');
-}
-async function stop(child) { const closed = once(child, 'exit'); child.kill(); await closed; }
-async function request(path, method = 'GET', data, status = 200) {
-  const options = { method };
-  if (data !== undefined) { options.headers = { 'Content-Type': 'application/json' }; options.body = JSON.stringify(data); }
-  const r = await fetch(base + path, options);
-  assert.equal(r.status, status, `${method} ${path}: ${await r.clone().text()}`);
-  if (status === 204) { assert.equal(await r.text(), ''); return { response: r, data: null }; }
-  assert.ok(r.headers.get('content-type').includes('application/json'));
-  const body = await r.json();
-  if (status >= 400) assert.deepEqual(Object.keys(body), ['error']);
-  return { response: r, data: body };
-}
-const book = { title: 'Test Book', author: 'Test Author', year: 2020, genre: 'science' };
-
-test('REST methods, validation, filters, CORS, statistics and reset', async () => {
-  let child = await start();
-  try {
-    const seed = (await request('/api/books')).data;
-    assert.equal(seed.length, 6);
-    assert.ok(new Set(seed.map((b) => b.genre)).size >= 3);
-    const stats = (await request('/api/stats')).data;
-    assert.equal(stats.total,6); assert.equal(stats.read,3); assert.equal(stats.averageRating,13/3);
-    for (const id of ['0','-1','1.5','abc','1e2','9007199254740992']) await request('/api/books/'+id,'GET',undefined,400);
-    await request('/api/books/99999','GET',undefined,404);
-    await request('/api/unknown','GET',undefined,404);
-    await request('/api/books','DELETE',undefined,404);
-    for (const query of ['genre=wrong','read=1','read=TRUE','sort=id','sort=wrong','order=up','limit=0','limit=51','limit=2.5','page=0','page=abc','genre=science&genre=history','q=a&q=b','sort=title&sort=year','x=1','genre[x]=fiction']) {
-      await request('/api/books?'+query,'GET',undefined,400);
-    }
-    const filtered=(await request('/api/books?genre=fiction&read=true&q=PRINCE&sort=year&order=desc')).data;
-    assert.equal(filtered.length,1); assert.equal(filtered[0].id,5);
-    assert.equal((await request('/api/books?q=hawking')).data[0].id,3);
-    assert.deepEqual((await request('/api/books?limit=2&page=2')).data.map((b)=>b.id),[3,4]);
-    assert.deepEqual((await request('/api/books?page=100')).data,[]);
-    for (const order of ['asc','desc']) {
-      const result=(await request('/api/books?sort=rating&order='+order)).data;
-      const firstNull=result.findIndex((b)=>b.rating===null);
-      assert.ok(result.slice(firstNull).every((b)=>b.rating===null));
-      const nums=result.filter((b)=>b.rating!==null).map((b)=>b.rating);
-      assert.deepEqual(nums,[...nums].sort((a,b)=>order==='asc'?a-b:b-a));
-    }
-    assert.deepEqual((await request('/api/books')).data,seed,'Sorting changed stored data');
-    for (const data of [null,[],42,{},{...book,title:' '},{...book,author:'x'.repeat(101)},{...book,year:'2020'},
-      {...book,year:999},{...book,year:new Date().getFullYear()+1},{...book,genre:'bad'},
-      {...book,read:'true'},{...book,rating:5},{...book,read:true,rating:0},{...book,read:true,rating:1.5}]) {
-      await request('/api/books','POST',data,400);
-    }
-    const malformed=await fetch(base+'/api/books',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"title":'});
-    assert.equal(malformed.status,400); assert.equal((await malformed.json()).error,'Malformed JSON body');
-    const created=await request('/api/books','POST',{...book,title:' Test Book ',id:999,unknown:'ignored'},201);
-    assert.equal(created.data.id,7); assert.equal(created.response.headers.get('location'),'/api/books/7');
-    assert.equal(created.data.title,'Test Book'); assert.equal(created.data.read,false);assert.equal(created.data.rating,null);assert.ok(!Object.hasOwn(created.data,'unknown'));
-    await request('/api/books','POST',{...book,title:'TEST BOOK',author:'test author'},409);
-    const patched=(await request('/api/books/7','PATCH',{read:true,rating:3,id:88},200)).data;
-    assert.equal(patched.title,'Test Book');assert.equal(patched.id,7); assert.equal(patched.rating,3);
-    await request('/api/books/7','PATCH',{read:false},400);
-    await request('/api/books/7','PUT',{title:'Only a title'},400);
-    const replaced=(await request('/api/books/7','PUT',{...book,title:'Replaced'},200)).data;
-    assert.equal(replaced.read,false); assert.equal(replaced.rating,null);
-    await request('/api/books/7','PATCH',{title:'THE HOBBIT',author:'j. r. r. tolkien'},409);
-    await request('/api/books/7','PUT',{title:'The Hobbit',author:'J. R. R. Tolkien',year:1937,genre:'fantasy'},409);
-    await request('/api/books/999','PATCH',{read:true},404);
-    await request('/api/books/999','PUT',book,404);
-    assert.equal((await request('/api/stats')).data.total,7);
-    await request('/api/books/7','DELETE',undefined,204);
-    await request('/api/books/7','DELETE',undefined,404);
-    const concurrent=await Promise.all([fetch(base+'/api/books',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(book)}),fetch(base+'/api/books',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(book)})]);
-    assert.deepEqual(concurrent.map((r)=>r.status).sort(),[201,409]);
-    const preflight=await fetch(base+'/api/books',{method:'OPTIONS',headers:{Origin:'http://localhost:5179','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
-    assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),'http://localhost:5179');
-    assert.ok(preflight.headers.get('access-control-allow-methods').includes('PATCH'));
-    const wrong=await fetch(base+'/api/books',{headers:{Origin:'http://wrong.example'}});
-    assert.notEqual(wrong.headers.get('access-control-allow-origin'),'http://wrong.example');
-    const crash=(await request('/api/crash','GET',undefined,500)).data;
-    assert.deepEqual(crash,{error:'Something went wrong'});
-    for (const item of (await request('/api/books')).data) await request('/api/books/'+item.id,'DELETE',undefined,204);
-    assert.deepEqual((await request('/api/stats')).data,{total:0,read:0,unread:0,averageRating:null,byGenre:{}});
-    await stop(child); child=await start();
-    assert.equal((await request('/api/books')).data.length,6,'Restart did not restore seeds');
-  } finally { await stop(child); }
+let server, base, author;
+const testUri = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist_lab10_test';
+before(async () => {
+  process.env.MONGODB_URI = testUri;
+  await connectDatabase();
+  server = createApp().listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
 });
+beforeEach(async () => {
+  await Book.deleteMany({}); await Author.deleteMany({});
+  author = await Author.create({ name: 'Test Author', born: 1900 });
+});
+after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  await Book.deleteMany({}); await Author.deleteMany({}); await mongoose.disconnect();
+});
+async function request(path, method = 'GET', body) {
+  const response = await fetch(base + path, { method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+  const data = response.status === 204 ? null : await response.json();
+  return { response, data };
+}
+const input = (values = {}) => ({ title: 'Alpha', author: author.id, year: 2000, ...values });
+async function create(values = {}) {
+  const result = await request('/api/books', 'POST', input(values)); assert.equal(result.response.status, 201, JSON.stringify(result.data)); return result.data;
+}
 
-test('store returns copies and updates without altering previous objects', async () => {
-  const before=await store.listBooks();
-  const original=await store.getBook(1);
-  const changed=await store.updateBook(1,{rating:2},true);
-  assert.equal(changed.rating,2);assert.equal(original.rating,5);assert.equal(before[0].rating,5);
-  changed.title='client-side change';
-  assert.equal((await store.getBook(1)).title,'The Hobbit');
-  await store.listBooks({sort:'title',order:'desc'});
-  assert.deepEqual((await store.listBooks()).map((b)=>b.id),[1,2,3,4,5,6]);
+test('create returns string ids populated author timestamps and defaults without internal fields', async () => {
+  const { response, data } = await request('/api/books', 'POST', input({ id: 'ignored', _id: 'ignored', extra: 'ignored' }));
+  assert.equal(response.status, 201);assert.match(data.id,/^[a-f0-9]{24}$/);assert.equal(response.headers.get('location'),`/api/books/${data.id}`);
+  assert.deepEqual(Object.keys(data.author).sort(),['id','name']);assert.equal(data.author.id,author.id);assert.ok(data.createdAt&&data.updatedAt);
+  assert.equal(data.genre,'other');assert.equal(data.read,false);assert.equal(data.rating,null);assert.deepEqual(data.tags,[]);
+  for(const field of ['_id','__v','titleKey','extra'])assert.equal(Object.hasOwn(data,field),false);
+});
+test('combined database filters paging count and literal regex search', async () => {
+  await create({title:'[Alpha]',genre:'fiction',tags:[' CLASSIC '],read:true,rating:5});
+  await create({title:'Beta',genre:'fiction',tags:['classic'],read:true,rating:3});await create({title:'Gamma',genre:'science'});
+  const r=await request(`/api/books?genre=fiction&read=true&author=${author.id}&tag=CLASSIC&sort=title&limit=1&page=2`);
+  assert.equal(r.response.status,200);assert.equal(r.response.headers.get('x-total-count'),'2');assert.equal(r.data.length,1);
+  assert.equal((await request('/api/books?q=%5BAlpha%5D')).data.length,1);assert.equal((await request('/api/books?q=.*')).data.length,0);
+});
+test('invalid and repeated query values are 400', async () => {
+  for(const q of ['genre=bad','read=True','author=bad','tag=','sort=author','order=up','page=0','page=1.2','limit=51','limit=-1','genre=fiction&genre=history','q=a&q=b','unknown=1'])assert.equal((await request('/api/books?'+q)).response.status,400,q);
+});
+test('malformed ids are 400 and well formed absent ids are 404', async () => {
+  for(const resource of ['books','authors']) {
+    assert.equal((await request(`/api/${resource}/oops`)).response.status,400);
+    assert.equal((await request(`/api/${resource}/000000000000000000000000`)).response.status,404);
+    assert.equal((await request(`/api/${resource}/000000000000000000000000`,'DELETE')).response.status,404);
+  }
+});
+test('schema validators report fields for bad title year tags and rating', async () => {
+  for(const changes of [{title:''},{title:'x'.repeat(101)},{year:999},{year:new Date().getFullYear()+1},{year:2000.5},{genre:'bad'},{rating:4},{read:true,rating:2.5},{tags:['a','b','c','d','e','f']},{tags:['']},{tags:['a'.repeat(21)]},{tags:'not-an-array'}]) {
+    const r=await request('/api/books','POST',input(changes));assert.equal(r.response.status,400,JSON.stringify(changes));assert.ok(r.data.details.length>0);
+  }
+});
+test('missing author is rejected and body ObjectId casting is an error', async () => {
+  const r=await request('/api/books','POST',input({author:'000000000000000000000000'}));assert.equal(r.response.status,400);assert.match(r.data.error,/existing author/);
+  assert.equal((await request('/api/books','POST',input({author:'bad'}))).response.status,400);
+});
+test('PATCH validates rating across both read-only and rating-only changes without persisting invalid updates', async () => {
+  const book=await create({read:true,rating:4});
+  assert.equal((await request('/api/books/'+book.id,'PATCH',{read:false})).response.status,400);
+  assert.equal((await request('/api/books/'+book.id)).data.read,true);
+  assert.equal((await request('/api/books/'+book.id,'PATCH',{read:false,rating:null})).response.status,200);
+  assert.equal((await request('/api/books/'+book.id,'PATCH',{rating:4})).response.status,400);
+  assert.equal((await request('/api/books/'+book.id,'PATCH',{year:3000})).response.status,400);
+});
+test('PUT requires full body resets optional fields and ignores client id', async () => {
+  const book=await create({read:true,rating:5,genre:'fiction',tags:['one']});
+  assert.equal((await request('/api/books/'+book.id,'PUT',{title:'Only title'})).response.status,400);
+  const r=await request('/api/books/'+book.id,'PUT',input({title:'Replaced',id:'ignore'}));assert.equal(r.response.status,200);assert.equal(r.data.id,book.id);assert.equal(r.data.read,false);assert.equal(r.data.rating,null);assert.deepEqual(r.data.tags,[]);assert.equal(r.data.genre,'other');
+});
+test('database unique index rejects case variants for the same author', async () => {
+  await create();const r=await request('/api/books','POST',input({title:' ALPHA '}));assert.equal(r.response.status,409);
+  await assert.rejects(Book.create(input({title:'alpha'})),(error)=>error.name==='MongoServerError'&&error.code===11000);
+  const another=await Author.create({name:'Other Author'});assert.equal((await request('/api/books','POST',input({author:another.id}))).response.status,201);
+});
+test('author CRUD uniqueness validation and reference deletion guard', async () => {
+  let r=await request('/api/authors','POST',{name:'  New Author  ',born:1901});assert.equal(r.response.status,201);const id=r.data.id;assert.equal(r.data.name,'New Author');
+  assert.equal((await request('/api/authors/'+id,'PATCH',{name:'Changed'})).response.status,200);
+  assert.equal((await request('/api/authors','POST',{name:'Changed'})).response.status,409);
+  assert.equal((await request('/api/authors','POST',{name:'Invalid',born:2000.5})).response.status,400);
+  await create();assert.equal((await request('/api/authors/'+author.id,'DELETE')).response.status,409);
+  assert.equal((await request('/api/authors/'+id,'DELETE')).response.status,204);assert.equal((await request('/api/authors/'+id,'DELETE')).response.status,404);
+});
+test('statistics reflect every mutation and omit empty genres', async () => {
+  assert.deepEqual((await request('/api/stats')).data,{total:0,read:0,unread:0,averageRating:null,byGenre:{}});
+  const book=await create({read:true,rating:5,genre:'science'});assert.equal((await request('/api/stats')).data.averageRating,5);
+  const r=await request('/api/books/'+book.id,'DELETE');assert.equal(r.response.status,204);assert.equal(r.data,null);assert.equal((await request('/api/books/'+book.id,'DELETE')).response.status,404);
+  assert.deepEqual((await request('/api/stats')).data,{total:0,read:0,unread:0,averageRating:null,byGenre:{}});
+});
+test('malformed JSON missing routes generic errors and CORS headers stay correct', async () => {
+  let response=await fetch(base+'/api/books',{method:'POST',headers:{'Content-Type':'application/json'},body:'{'});assert.equal(response.status,400);assert.ok((await response.json()).error);
+  assert.deepEqual((await request('/api/missing')).data,{error:'Not found'});
+  assert.deepEqual((await request('/api/crash')).data,{error:'Something went wrong'});
+  response=await fetch(base+'/api/books',{headers:{Origin:'http://localhost:5173'}});assert.equal(response.headers.get('access-control-allow-origin'),'http://localhost:5173');assert.match(response.headers.get('access-control-expose-headers'),/X-Total-Count/i);
+});
+test('seed is repeatable and meets the required coverage', async () => {
+  for(let i=0;i<2;i++)execFileSync(process.execPath,['seed.js'],{cwd:new URL('..',import.meta.url),env:{...process.env,MONGODB_URI:testUri},stdio:'pipe'});
+  assert.equal(await Author.countDocuments(),4);assert.equal(await Book.countDocuments(),8);assert.ok((await Book.distinct('genre')).length>=3);assert.ok(await Book.countDocuments({rating:{$ne:null}})>=2);assert.ok(await Book.countDocuments({'tags.0':{$exists:true}})>=3);
 });
