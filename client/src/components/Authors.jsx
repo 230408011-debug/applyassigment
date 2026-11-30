@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { addAuthor, removeAuthor } from '../api/authors.js';
+const currentYear = new Date().getFullYear();
 
 export default function Authors({ authors, onChanged }) {
   const [name, setName] = useState('');
@@ -24,7 +25,7 @@ export default function Authors({ authors, onChanged }) {
   return <section aria-labelledby="authors-title"><h2 id="authors-title">Authors</h2>
     <form aria-label="Add author" onSubmit={submit}><fieldset disabled={busy}>
       <label>Author name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} /></label>
-      <label>Birth year (optional)<input type="number" min={1000} max={new Date().getFullYear()} step={1} value={born} onChange={(e) => setBorn(e.target.value)} /></label>
+      <label>Birth year (optional)<input type="number" min={1000} max={currentYear} step={1} value={born} onChange={(e) => setBorn(e.target.value)} /></label>
       <button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Add author'}</button>
     </fieldset></form>
     {error && <p role="alert" className="error">{error}</p>}
