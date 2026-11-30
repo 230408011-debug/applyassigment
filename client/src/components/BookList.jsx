@@ -1,7 +1,8 @@
 export default function BookList({ books, busy, onEdit, onToggle, onRate, onDelete }) {
   if (books.length === 0) return <p role="status">No books match your search.</p>;
   return <ul className="book-list">{books.map((book) => <li key={book.id}>
-    <div><h3>{book.title}</h3><p>{book.author} · {book.year} · {book.genre}</p>
+    <div><h3>{book.title}</h3><p>{book.author?.name || 'Missing author'} · {book.year} · {book.genre}</p>
+      <p>Tags: {book.tags.length ? book.tags.join(', ') : 'None'}</p>
       <p>{book.read ? 'Read' : 'Unread'} · {book.rating === null ? 'Not rated' : `${book.rating}/5`}</p></div>
     <div className="book-actions">
       <button type="button" disabled={busy} onClick={() => onToggle(book)}>{book.read ? 'Mark unread' : 'Mark read'}</button>
