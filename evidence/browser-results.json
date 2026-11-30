@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "checks": [
+    "author creation and guarded deletion",
+    "reference selection and embedded normalized tags",
+    "combined filters and literal title search",
+    "disabled pending submit without optimistic write",
+    "server 409 and 400 field details",
+    "PUT edits",
+    "PATCH read and rating",
+    "DELETE and statistics refresh",
+    "pagination count and last-page deletion",
+    "aborted stale requests",
+    "server error and retry",
+    "mobile width",
+    "no JavaScript exceptions"
+  ],
+  "abortedRequests": 5
+}

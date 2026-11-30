@@ -1,0 +1,74 @@
+{
+  "duplicate": {
+    "name": "MongoServerError",
+    "code": 11000
+  },
+  "updateWithoutValidators": {
+    "storedYear": 2027
+  },
+  "updateWithValidators": {
+    "name": "ValidationError",
+    "field": "year"
+  },
+  "deletedReference": {
+    "status": 200,
+    "book": {
+      "title": "Scratch case test",
+      "author": null,
+      "year": 2020,
+      "genre": "other",
+      "read": false,
+      "rating": null,
+      "tags": [],
+      "createdAt": "2026-11-30T16:53:53.005Z",
+      "updatedAt": "2026-11-30T16:53:53.020Z",
+      "id": "6b0daa217b838f86b2689ef1"
+    }
+  },
+  "populate": {
+    "books": 10,
+    "queryCount": 2,
+    "queries": [
+      {
+        "collection": "books",
+        "method": "find",
+        "query": {}
+      },
+      {
+        "collection": "authors",
+        "method": "find",
+        "query": {
+          "_id": {
+            "$in": [
+              "6b0da7e87f9b727e2b8d97bf",
+              "6b0da7e87f9b727e2b8d97c0",
+              "6b0da7e87f9b727e2b8d97c1",
+              "6b0da7e87f9b727e2b8d97c2",
+              "6b0daa207b838f86b2689ef0"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "lean": {
+    "plainHasUnderscoreId": true,
+    "plainHasId": false,
+    "normalHasUnderscoreId": false,
+    "normalHasId": true
+  },
+  "idChecks": {
+    "hex": {
+      "isValid": true,
+      "strict": true
+    },
+    "document": {
+      "isValid": true,
+      "strict": false
+    },
+    "malformed": {
+      "isValid": false,
+      "strict": false
+    }
+  }
+}
