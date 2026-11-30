@@ -6,7 +6,7 @@ const bookSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, minlength: 1, maxlength: 100 },
   author: { type: mongoose.Schema.Types.ObjectId, ref: 'Author', required: true },
   year: {
-    type: Number, required: true, min: 1000, max: () => new Date().getFullYear(),
+    type: Number, required: true, min: 1000, max: new Date().getFullYear(),
     validate: { validator: Number.isInteger, message: 'year must be an integer' }
   },
   genre: { type: String, required: true, enum: genres, default: 'other' },
