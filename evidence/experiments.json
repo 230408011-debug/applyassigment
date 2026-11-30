@@ -11,6 +11,7 @@
     "field": "year"
   },
   "deletedReference": {
+    "deleteStatus": 204,
     "status": 200,
     "book": {
       "title": "Scratch case test",
@@ -20,9 +21,9 @@
       "read": false,
       "rating": null,
       "tags": [],
-      "createdAt": "2026-11-30T16:53:53.005Z",
-      "updatedAt": "2026-11-30T16:53:53.020Z",
-      "id": "6b0daa217b838f86b2689ef1"
+      "createdAt": "2026-11-30T16:55:57.697Z",
+      "updatedAt": "2026-11-30T16:55:57.718Z",
+      "id": "6b0daa9d0ae4748d510950c0"
     }
   },
   "populate": {
@@ -40,11 +41,11 @@
         "query": {
           "_id": {
             "$in": [
-              "6b0da7e87f9b727e2b8d97bf",
-              "6b0da7e87f9b727e2b8d97c0",
-              "6b0da7e87f9b727e2b8d97c1",
-              "6b0da7e87f9b727e2b8d97c2",
-              "6b0daa207b838f86b2689ef0"
+              "6b0daa6da3fc21f07e832a34",
+              "6b0daa6da3fc21f07e832a35",
+              "6b0daa6da3fc21f07e832a37",
+              "6b0daa6da3fc21f07e832a36",
+              "6b0daa9d0ae4748d510950bf"
             ]
           }
         }

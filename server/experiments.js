@@ -1,5 +1,7 @@
 // Scratch experiments only: never imported by the API. Deletes its own temporary records.
 import mongoose from 'mongoose';
+import express from 'express';
+import { createApp } from './app.js';
 import { connectDatabase } from './db.js';
 import Book from './models/Book.js';
 import Author from './models/Author.js';
@@ -11,16 +13,25 @@ try {
  try {await Book.create({title:'SCRATCH CASE TEST',author:writer._id,year:2020});}
  catch(e){out.duplicate={name:e.name,code:e.code};}
  const future=new Date().getFullYear()+1;
- const unchecked=await Book.findByIdAndUpdate(book._id,{year:future},{returnDocument:'after'});
+ await Book.findByIdAndUpdate(book._id,{year:future});
+ const unchecked=await Book.findById(book._id);
  out.updateWithoutValidators={storedYear:unchecked.year};
  await Book.findByIdAndUpdate(book._id,{year:2020});
  try {await Book.findByIdAndUpdate(book._id,{year:future},{runValidators:true});}
  catch(e){out.updateWithValidators={name:e.name,field:Object.keys(e.errors)[0]};}
  // Bypass the API's guard only here to observe a dangling reference, then restore it.
- const original=writer.toObject();await Author.findByIdAndDelete(writer._id);
- const response=await fetch(`http://localhost:3000/api/books/${book.id}`);
- out.deletedReference={status:response.status,book:await response.json()};
- await Author.create(original);
+ const original=writer.toObject();
+ const scratch=express();
+ // Temporary experiment route deliberately omits Book.exists; production route keeps it.
+ scratch.delete('/api/authors/:id',async(req,res)=>{await Author.findByIdAndDelete(req.params.id);res.status(204).end();});
+ scratch.use(createApp());
+ const listener=scratch.listen(0);await new Promise(resolve=>listener.once('listening',resolve));
+ try {
+  const base=`http://localhost:${listener.address().port}`;
+  const deleted=await fetch(`${base}/api/authors/${writer.id}`,{method:'DELETE'});
+  const response=await fetch(`${base}/api/books/${book.id}`);
+  out.deletedReference={deleteStatus:deleted.status,status:response.status,book:await response.json()};
+ }finally {await Author.create(original);await new Promise(resolve=>listener.close(resolve));}
  const extra=[];for(let i=0;i<2;i++)extra.push({title:`Scratch extra ${i}`,author:writer._id,year:2020});await Book.create(extra);
  const queries=[];mongoose.set('debug',(collection,method,query)=>queries.push({collection,method,query}));
  const populated=await Book.find().limit(10).populate('author','name');mongoose.set('debug',false);

@@ -1,642 +1,580 @@
-# Assignment 9 — Reading List
+# Reading List — Assignment 10
 
 Özcan Öztürk · 230408011 · CMP309 Web Programming
 
-This app keeps a reading list on an Express server and shows it in React.
-Books can be searched, filtered, sorted, added, edited, marked read, rated and deleted.
-There is no login or database. Restarting the server restores the six seed books.
+This continues my Assignment 9 Reading List in the same repository. The server now stores books and authors in MongoDB through Mongoose. Authors are shared references; tags stay inside each book. There is no login, and the React page uses ordinary CSS.
+
+GitHub branch: [assignment10](https://github.com/230408011-debug/applyassigment/tree/assignment10). The `assignment9-final` tag marks the previous assignment's final commit (`eefc72e`). The development commits after that tag contain the changes for this assignment; the old in-memory store and validator were removed together in their own commit.
 
 ## Install and run
 
-Use Node.js 26 LTS and npm. Tested with Node v26.13.1.
-Open two terminals in the project folder.
-
-Terminal 1 — API, default `http://localhost:3000`:
+I used Node.js **26.13.1 LTS**, Express **5.3.0**, Mongoose **9.13.0**, and Docker Compose. `mongo:8` resolved to MongoDB **8.3.17** when I tested it. Install Node's current LTS and Docker with Compose first, then:
 
 ```sh
-cd server
-npm ci
-npm start
+git clone --branch assignment10 https://github.com/230408011-debug/applyassigment.git assignment10
+cd assignment10
+docker compose up -d
+docker compose ps
+cp server/.env.example server/.env
+cp client/.env.example client/.env
+npm ci --prefix server
+npm ci --prefix client
+npm run seed --prefix server
+npm start --prefix server
 ```
 
-Terminal 2 — React, `http://localhost:5173`:
+Wait until the MongoDB health check reports healthy before seeding. In another terminal, from the same repository root:
 
 ```sh
-cd client
-npm ci
-cp .env.example .env
-npm run dev -- --port 5173 --strictPort
+npm run dev --prefix client -- --host 127.0.0.1 --port 5173
 ```
 
-Open `http://localhost:5173`. The `.env` file is local and must not be committed.
-After changing `VITE_API_URL`, restart Vite. The base URL is the API origin,
-for example `http://localhost:3000`, without `/api` at the end.
-If `VITE_API_URL` is unset, the API module uses `http://localhost:3000`.
+Open **http://localhost:5173**. The API is **http://localhost:3000/api**. For server development, use `npm run dev --prefix server`, which uses Node's built-in `--watch`. Stop the running server before starting another server on the same port.
 
-`server` has `npm run dev` for Node's built-in watch mode. No nodemon is used.
-The API reads `PORT` (default 3000) and `CLIENT_ORIGIN` (default
-`http://localhost:5173`). Both the client origin and port must match the actual
-browser address, including `localhost` versus `127.0.0.1`.
+| Setting | File to edit locally | Default/example |
+| --- | --- | --- |
+| `PORT` | `server/.env` | `3000` |
+| `CLIENT_ORIGIN` | `server/.env` | `http://localhost:5173` |
+| `MONGODB_URI` | `server/.env` | `mongodb://127.0.0.1:27017/readinglist` |
+| `VITE_API_URL` | `client/.env` | `http://localhost:3000` |
 
-For example, different ports can be used like this in Bash:
+Restart the relevant process after changing configuration. The API URL does not include `/api`. `MONGOOSE_DEBUG=true` is an optional server environment setting for query logging. In this cloud workspace I needed `docker --host=unix:///var/run/docker.sock compose ...`; on a normal local Docker installation, the shorter commands above use its configured Docker context.
 
-```sh
-# In server/
-PORT=3099 CLIENT_ORIGIN=http://localhost:5179 npm start
+`npm run seed --prefix server` **empties both collections** and recreates four authors and eight books, including four genres, five rated books, and six books with tags. It can be repeated and disconnects when finished. Normal server startup never seeds or deletes data.
 
-# In client/, in the other terminal
-VITE_API_URL=http://localhost:3099 npm run dev -- --port 5179 --strictPort
-```
+`docker compose down` stops the database without deleting the named volume. `docker compose down -v` deletes this project's database volume and its data; that command was used only for the required persistence experiment.
 
-PowerShell uses `$env:PORT="3099"` and
-`$env:CLIENT_ORIGIN="http://localhost:5179"` before `npm start`;
-set `$env:VITE_API_URL="http://localhost:3099"` in the client terminal.
-There is no Vite proxy. The Express `cors` middleware sends one configured origin.
-
-Checks:
-
-```sh
-cd server
-npm test
-# In client/:
-npm run lint
-npm run build
-```
-
-For a preview build, run `npm run preview -- --port 5173 --strictPort`
-in `client/` while the API is running. Use the same allowed origin as above.
-
-## File organization
+## Files and choices
 
 ```text
-assignment9/
-├── server/
-│   ├── server.js          # routes, JSON parser, CORS and error handling
-│   ├── booksStore.js      # seed data and async immutable operations
-│   ├── validate.js        # book, id and query checks
-│   ├── test/api.test.js   # API and store checks
-│   ├── package.json
-│   └── package-lock.json
-├── client/
-│   ├── src/
-│   │   ├── api/books.js   # all Fetch calls and query encoding
-│   │   ├── components/   # Filters, BookForm, BookList and Stats
-│   │   ├── genres.js
-│   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   ├── App.css
-│   │   └── index.css
-│   ├── .env.example
-│   ├── index.html
-│   ├── vite.config.js    # no proxy
-│   ├── package.json
-│   └── package-lock.json
-├── .gitignore
-└── README.md
+compose.yaml                  MongoDB 8, loopback port, health check, named volume
+server/
+  server.js                   connect and initialize indexes before listening
+  db.js                       connection and optional debug logging
+  app.js                      middleware, statistics, 404 and error handling
+  models/Author.js             author rules and unique name
+  models/Book.js               book rules, tags, reference and unique compound index
+  models/toJSON.js             shared JSON transform
+  routes/authors.js            author CRUD and deletion guard
+  routes/books.js              book CRUD, populate and paging
+  lib/input.js                body allowlists and ObjectId checks
+  lib/query.js                query parsing and literal search escaping
+  lib/errors.js               shared database-error translation
+  seed.js                     repeatable sample data
+  experiments.js              isolated scratch experiments, not an API import
+  test/api.test.js             integration tests using a separate real database
+  .env.example                safe configuration example
+client/
+  src/api/request.js           the shared Fetch helper
+  src/api/books.js             books and statistics requests
+  src/api/authors.js           author requests
+  src/components/              forms, authors, filters, list, stats and paging
+  src/App.jsx                 state, effects, AbortController and confirmed changes
+  .env.example                API origin example
+evidence/                     actual test results, experiments and screenshots
 ```
 
-## API behaviour
+All database access in the application uses awaited Mongoose calls. The startup timeout is 3 seconds, and both models' indexes are initialized before accepting requests. An unavailable database produced a clear message and exit status 1; the captured output is in `evidence/startup-failure.txt`.
 
-| Method and path | Result |
-| --- | --- |
-| `GET /api/books` | 200, JSON array after filtering, sorting and pagination |
-| `GET /api/books/:id` | 200, one book; invalid id is 400, missing book is 404 |
-| `POST /api/books` | 201, created book and Location header |
-| `PUT /api/books/:id` | 200, complete replacement |
-| `PATCH /api/books/:id` | 200, existing book merged with recognized changes |
-| `DELETE /api/books/:id` | 204 with no body; repeating it gives 404 |
-| `GET /api/stats` | 200, statistics calculated from all current books |
-| `GET /api/crash` | Deliberately throws in an async handler: 500 JSON error |
+The schemas own field types, bounds, defaults and custom validation. Mongoose performs its normal casting, for example a numeric year string can become a Number. A `pre('validate')` hook computes the trimmed lowercase `titleKey`; the unique index is `(titleKey, author)`, so differently capitalized copies for the same author produce a real database duplicate-key error. The key is hidden from JSON, while the original title remains readable. Author names are trimmed and unique with MongoDB's normal case-sensitive comparison.
 
-`/api/crash` is kept only to demonstrate Express 5 async error handling for this
-assignment. It logs the deliberate error and returns `{"error":"Something went wrong"}`;
-the stack is not sent to the client. An unknown route returns
-`{"error":"Not found"}` with 404. Malformed JSON returns a JSON error with 400.
-All errors have one `error` property. Each route sends only one response.
+A book stores an author's ObjectId and returns the populated `{id, name}`. Both schemas share one transform that replaces `_id` with string `id` and removes `_id`, `__v` and the internal title key. Request bodies are restricted to editable fields, so client-supplied IDs, timestamps and unknown fields do not replace database values.
 
-Titles and authors are trimmed and must be 1–100 characters. Year must be an
-integer from 1000 through the current year. Genre must be fiction, non-fiction,
-science, history, fantasy or other. Read must be boolean. Rating must be null
-or an integer from 1 to 5, and only read books can have a rating.
-Duplicate title-and-author pairs are checked without case sensitivity.
-A body id and unknown fields are ignored. IDs are assigned by the server and
-are not reused after deletion.
+Book PUT and PATCH load the document, change it, validate the whole document and save it. PUT uses a fresh schema document to require the complete body and restore defaults for omitted optional fields. Changing only `read` also revalidates the rating: switching a rated book to unread without clearing its rating fails; the client sends `rating: null` with that action.
 
-POST and PUT require title, author, year and genre. Omitted read and rating
-use false and null. In PUT this resets those optional fields; PATCH keeps
-omitted fields and validates the full merged book. To mark a rated book
-unread, send both `{"read":false,"rating":null}`. The UI does this automatically.
+The list combines genre, read, author, tag and title search, sorting and pagination. Search text is escaped before making a case-insensitive regular expression, so `.*` means those two characters. Page queries and matching counts run in `Promise.all`, and `X-Total-Count` is exposed through CORS. Invalid or repeated query parameters return 400. Sorting by rating puts `null` ratings **first in ascending order and last in descending order**, because MongoDB orders BSON null before numeric values; `_id` breaks equal-value ties for stable paging.
 
-### Query options
+Statistics use Mongoose aggregation with `$group` on each request, without loading the whole collection into JavaScript or saving counters. The average ignores null ratings, returns null when none are rated, and only populated genres appear in `byGenre`. Filters affect the list, not the overall statistics.
 
-All options can be combined. Invalid values, unknown parameters and repeated
-parameters return 400. Query strings are built with URLSearchParams in the
-API module, not in components.
+The page reloads confirmed server data after changes, shows server validation details, and aborts outdated list requests. It includes author creation/deletion, an author selector, tags, filters and previous/next controls. Deleting the only book on a later page moves back; an additional total-count check handles a page that becomes invalid after another change. The deletion guard is an application check, not a database foreign-key constraint or a transaction that covers concurrent writers.
 
-| Parameter | Values |
-| --- | --- |
-| `genre` | One valid genre |
-| `read` | `true` or `false` |
-| `q` | Case-insensitive title or author substring; empty text matches all |
-| `sort` | `title`, `author`, `year`, `rating`; omitted means id |
-| `order` | `asc` (default), `desc` |
-| `limit` | Integer 1–50, default 50 |
-| `page` | Positive integer, default 1 |
+## Verification
 
-Example: `/api/books?genre=fiction&read=true&sort=title&order=asc`.
-The list is a plain array, not a pagination envelope. The API applies pagination
-after filtering and sorting; the UI displays the default first 50 results.
-Unrated books always sort last for rating, including descending order.
-An id breaks sorting ties so the result stays consistent.
+With MongoDB running:
 
-The store waits 25ms in each async function to simulate a slow data source.
-It replaces arrays and objects with new values. Sorting uses a copy and
-responses are copies too. Duplicate checking and committing a write happen
-without an await in between, preventing two concurrent creates from adding
-the same title-and-author pair.
-
-The statistics cover the whole store, not only the displayed filter. The
-average uses rated books only and is null when none is rated. The UI rounds
-the displayed average to two decimal places; the API returns the actual mean.
-Only genres containing books are present in byGenre.
-
-## Tests and experiments
-
-The API test covers CRUD, required fields, types, ranges, trimming, defaults,
-unknown body fields, ids, duplicate POST/PUT/PATCH, concurrent duplicate creates,
-query combinations, repeated queries, pagination, rating order, CORS preflight,
-malformed JSON, unknown routes, the deliberate crash, empty statistics,
-immutable store responses and restoring seeds after restart.
-
-Chromium checks also passed for add, PUT edit, PATCH read/rating, DELETE,
-server-side controls, encoded search, loading/error/empty states and refreshed
-statistics. A delayed old search was cancelled and did not replace a newer
-result. The submit button was disabled during a delayed save, and the new book
-was not displayed until the server confirmed it. The duplicate server message
-was displayed while the typed form values were kept. Network failure recovery
-worked, no page exceptions were reported, and the 390px layout had no page overflow.
-
-### Browser preflight observation
-
-In the browser's network traffic, editing the test book triggered this preflight
-before the PUT request. These values were captured from Chromium network events,
-which provide the request and response details shown in DevTools Network.
-
-```http
-OPTIONS http://localhost:3099/api/books/7
-Origin: http://localhost:5179
-Access-Control-Request-Method: PUT
-Access-Control-Request-Headers: content-type
-
-HTTP/1.1 204 No Content
-Access-Control-Allow-Origin: http://localhost:5179
-Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE
-Access-Control-Allow-Headers: content-type
-Vary: Origin, Access-Control-Request-Headers
-Content-Length: 0
+```sh
+npm test --prefix server
+npm run lint --prefix client
+npm run build --prefix client
 ```
 
-JSON Content-Type and the PUT method make this a preflighted cross-origin
-request. The browser checked these headers before sending the edit. Test ports
-were 3099 for the API and 5179 for React; the normal setup above uses 3000/5173.
+All **13 integration tests passed** against the separate `readinglist_lab10_test` database. They cover schema defaults and IDs, filters/counts, invalid queries and IDs, author references, whole-document PATCH/PUT rules, the real unique index, author CRUD and guards, statistics, malformed JSON, generic errors, CORS and repeatable seeding. The tests remove only their own test database's documents. Expected invalid-request errors are logged by the error middleware during these tests; the final result is recorded in `evidence/api-test-results.txt`.
+
+A separate headless Chromium check exercised the real React page and API: author creation and guarded deletion, book creation/editing/toggle/rating/deletion, normalized tags, duplicate and field errors, combined filters, paging and last-page deletion, error/retry, pending submit state, stale request cancellation and a 390px mobile viewport. It reported no page exceptions and observed five aborted requests. See `evidence/browser-results.json`, `evidence/desktop.png` and `evidence/mobile.png`; those screenshots are after the deletion test, so they show seven books rather than the eight-book seed.
 
 ## Reasoning questions
 
-### 1. Route and query parameters
+### 1. Persistence
 
-The id identifies one resource, so `/api/books/3` is the address of that book.
-Genre and sort change how a collection is listed without choosing a new resource.
-An id in the query string would be another filter on `/api/books` and would
-need a different handler and response convention.
+After restarting a second API process against the same database, the total stayed at eight books and four authors. After `docker compose down` and `docker compose up -d`, those counts were still eight and four; after `down -v` and `up -d`, before any seed, both counts were zero. The `mongo_data:/data/db` mount in `compose.yaml` explains this: the named volume survives ordinary container removal, but `-v` removes it. I recorded the counts and Compose output in `evidence/persistence.json`, then restored the seed only after checking the empty database.
 
-### 2. Body parsing experiment
+### 2. unique
 
-In a separate copy, express.json() was moved below the routes and the POST
-handler logged req.body. It printed `req.body = undefined`, and POST returned
-400 with `Send a JSON object with the book fields` because validation had no
-parsed object to use. The submitted server keeps the JSON parser before the routes.
+Creating `Scratch case test` and then `SCRATCH CASE TEST` for the same author produced `MongoServerError` with code **11000**. `unique` creates a database index rather than a Mongoose validator, so it is not a `ValidationError` and the database is what rejects the duplicate. The shared translation helper maps error code 11000 to HTTP 409; there is no search-before-insert duplicate check.
 
-### 3. One response experiment
+### 3. Update validators
 
-In another copy, the return before GET's early 404 was removed. The client
-received the first 404, but the handler continued to res.json(book) and the
-server logged `ERR_HTTP_HEADERS_SENT: Cannot set headers after they are sent to the client`.
-Returning immediately prevents that second attempt to respond.
+In the scratch script, `findByIdAndUpdate` with no options stored the future year **2027**; after restoring the valid year, the same update with `runValidators: true` raised a `ValidationError` for `year`. Update validators are opt-in and work on the update rather than a complete document, which also matters when a rating depends on `read`. This is why the real PUT and PATCH routes use find → change → save, with whole-document validation and access to both values.
 
-### 4. PUT and PATCH
+### 4. Not found versus invalid
 
-PATCH is useful for setting just a rating or toggling read without resending
-the title and author. PUT is used when the edit form submits all book fields.
-In the curl examples, PUT changes the full record and PATCH then changes only
-its rating while the other values remain the same.
+A malformed ID cannot be cast to ObjectId and would normally cause a Mongoose `CastError`; I reject malformed route IDs early with the stricter ObjectId helper and return 400. A 24-character hexadecimal ID can be queried successfully even if nothing has that ID, in which case `findById` returns null and the API returns 404. The curl captures show both cases separately.
 
-### 5. CORS experiment
+### 5. Embedding versus referencing
 
-With CLIENT_ORIGIN changed to `http://localhost:9999`, the browser console said
-the Access-Control-Allow-Origin value did not match `http://localhost:5179`,
-and Fetch failed. The server still logged `GET /api/books` because this was a
-simple GET that reached the server, but the browser would not expose its response.
-Curl still returned 200 because it does not enforce browser same-origin policy.
+Tags are small strings that belong to one book, so embedding makes them available with the book without a separate lookup. Authors are shared by many books and have their own fields and routes, so storing a reference avoids repeating author data. If tags later had shared descriptions, moderation or their own editable pages, I would consider a tag collection with references instead.
 
-### 6. Server validation
+### 6. Integrity and populate
 
-A user can send requests with curl or change the client code, bypassing form
-checks. The server therefore checks every body and query again before storing
-data or using it. This also protects the API from mistakes in another client.
+For the experiment, a temporary scratch API used the same delete operation but deliberately omitted the book-existence guard; its DELETE returned 204, and a subsequent GET of the remaining book returned 200 with `author: null`. The script restored that author and removed its temporary records afterwards; the normal API keeps the 409 guard. Mongoose debug logging for a ten-book list recorded **two queries**: one `books.find`, followed by one `authors.find` with an `$in` list of the referenced IDs. Populate replaces the references in the response with author documents; it does not enforce referential integrity or issue ten separate author queries in this example.
 
-### 7. State and restart
+### 7. Secrets and configuration
 
-During the reset test, records were deleted and the list became empty.
-Restarting the server restored all six original seed books. The data lives
-in the process's memory, so a database or another persistent store would be
-needed to keep changes after restart; this assignment intentionally has neither.
+The real connection setting is in my local `server/.env`, while the committed `server/.env.example` contains only the safe local example; `db.js` also has that password-free local fallback. The `.gitignore` excludes `.env` files and both node_modules directories, while explicitly allowing `.env.example`. A classmate copies the examples and changes their own `MONGODB_URI`, or sets that environment variable for a hosted database, without changing application code. A hosted URI containing a password must stay outside Git.
+
+To repeat the non-destructive scratch checks after seeding:
+
+```sh
+cd server
+node --env-file=.env experiments.js
+```
+
+The script creates temporary records, tests the duplicate index, update validation and a temporary unguarded route, restores the author reference, and cleans up in `finally`. The deliberately unsafe update and delete operations are **only experiments**, not the production routes. Actual structured output is in `evidence/experiments.json`.
 
 ## Self-study notes
 
-- [URLSearchParams (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams)
-  encodes query names and values. The API module uses it so spaces, ampersands
-  and question marks in searches are sent as part of the value.
-- [localeCompare (MDN)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/localeCompare)
-  returns a comparison result for text. The store uses it for title and author
-  instead of trying to subtract strings.
-- [Vite environment variables](https://vite.dev/guide/env-and-mode)
-  are exposed through import.meta.env. VITE_API_URL uses the VITE_ prefix so
-  Vite makes it available to the client; it contains a public URL, not a secret.
-- [Express response methods](https://expressjs.com/en/5x/api/response/)
-  include status() and end(). The delete route calls res.status(204).end()
-  instead of trying to send JSON with a no-content response.
-- [AbortController (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/AbortController)
-  provides a signal for cancelling Fetch. The loading effect passes the same
-  signal to the book and stats requests and aborts both in its cleanup.
-  AbortError is ignored, and aborted requests cannot change displayed state.
+- [Mongoose validation](https://mongoosejs.com/docs/validation.html) explains the difference between validation and unique indexes, and the limits of update validators. I applied the rules in the schemas and used document saves for changes.
+- [MongoDB case-insensitive indexes](https://www.mongodb.com/docs/manual/core/index-case-insensitive/) describes collation as one option. I chose the assignment's other suggested approach, a normalized field, so the ordinary compound unique index can compare `titleKey` and author; both the scratch test and curl test exercise differently capitalized duplicates.
+- [MongoDB `$group`](https://www.mongodb.com/docs/manual/reference/operator/aggregation/group/) helped with counts, averages and genre totals. I chose aggregation so MongoDB summarizes the data before returning it to the server.
+- [Mongoose ObjectId helpers](https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.isObjectIdOrHexString()) distinguish castable values from actual ObjectIds or 24-character hex strings. My experiment found that a Mongoose document passed `isValidObjectId` but failed `isObjectIdOrHexString`; a real hex ID passed both and `bad` failed both, so route IDs use the strict helper.
+- [Mongoose debug configuration](https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.set()) accepts a callback with the collection, method and arguments. I enabled it only around the populate experiment and saw the two queries recorded in the JSON evidence.
+- [Populate](https://mongoosejs.com/docs/populate.html) describes replacing references and returning null when the referenced document is missing. That matched the deliberately unguarded delete experiment.
+- [Lean queries](https://mongoosejs.com/docs/tutorials/lean.html) return plain objects rather than Mongoose documents. My scratch result had `_id` and no `id` with lean, while the normal document's transformed JSON had `id` and no `_id`; I therefore do not use lean for the API responses.
+- [BSON comparison order](https://www.mongodb.com/docs/manual/reference/bson-type-comparison-order/) explains the position of null ratings in ascending and descending sorts.
+- [Compose logs](https://docs.docker.com/reference/cli/docker/compose/logs/) showed how to inspect the database separately from Express: `docker compose logs --tail 20 mongodb`. I checked startup and connection messages and saved a short actual log tail in `evidence/docker-log-tail.txt`.
+- [Compose down](https://docs.docker.com/reference/cli/docker/compose/down/) explains why named volumes survive `down` and are removed with `down -v`, which agreed with the persistence experiment.
 
 ## Challenges
 
-The merged PATCH needed the same checks as a new book. For example, marking a
-rated book unread without clearing its rating must fail, so the read-toggle
-button sends both changes together. Another detail was keeping null ratings
-last in both sort directions instead of reversing the entire comparison.
+The first seed attempt exposed a mistake in my year bounds: passing a function directly to the numeric `max` option did not give the intended current-year check. I changed it to the numeric current year and reran the seed and invalid-year tests. I also had to handle a PATCH that changes only `read`, because otherwise an existing rating could escape validation, and distinguish a replacement body's defaults from a partial update.
 
-Changing controls quickly can leave older requests running. The cancellation
-test checked that a delayed old result did not overwrite the newest search.
-The body-parser and early-return experiments also made middleware order and
-ending a handler easier to see.
+Another small issue was reading the total count from the browser: a response header must be listed in CORS `exposedHeaders` before JavaScript can use it across ports. The workspace also initially lacked disk space for the MongoDB image; after clearing regenerable build/cache files and unused images, the database could run locally. The application remains a class exercise with a local database, no authentication and an application-level author deletion guard.
 
 ## curl evidence
 
-These are actual responses from the running server during testing. Date headers,
-new ids and current-year validation can differ on another run. The examples
-use test port 3099 and are shown in execution order. No credentials are needed.
+The following are actual `curl --include` captures from the running API. They include complete status lines, headers and bodies; the creation/deletion examples leave the seed collection unchanged after the sequence. `evidence/curl.md` holds the same captures separately.
 
-### Statistics before a change
+# Actual curl evidence
+
+Captured on 2026-11-30 against the running MongoDB-backed API. IDs and timestamps change after reseeding.
+
+### 1. Combined filters and total count
 
 ```sh
-curl --include http://localhost:3099/api/stats
+curl --include --silent --show-error --request GET 'http://localhost:3000/api/books?genre=fiction&read=true&limit=1&page=1'
 ```
 
 ```http
 HTTP/1.1 200 OK
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+X-Total-Count: 2
 Content-Type: application/json; charset=utf-8
-Content-Length: 141
-ETag: W/"8d-uj3JSlW6d94/+z/wwWQfOG47dTk"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 299
+ETag: W/"12b-4d4or4/wyw1hmnwdwUKWzZwhvlo"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"total":6,"read":3,"unread":3,"averageRating":4.333333333333333,"byGenre":{"fantasy":1,"fiction":2,"science":1,"history":1,"non-fiction":1}}
+[{"title":"The Left Hand of Darkness","author":{"name":"Ursula K. Le Guin","id":"6b0daa6da3fc21f07e832a34"},"year":1969,"genre":"fiction","read":true,"rating":4,"tags":["science fiction"],"createdAt":"2026-11-30T16:55:09.843Z","updatedAt":"2026-11-30T16:55:09.843Z","id":"6b0daa6da3fc21f07e832a39"}]
 ```
 
-### List with combined query parameters
+### 2. One book with populated author
 
 ```sh
-curl --include 'http://localhost:3099/api/books?genre=fiction&sort=title&order=asc'
+curl --include --silent --show-error --request GET http://localhost:3000/api/books/6b0daa6da3fc21f07e832a38
 ```
 
 ```http
 HTTP/1.1 200 OK
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 234
-ETag: W/"ea-v0w76ZUruXo8BdGgI6U6C8F6mlA"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 292
+ETag: W/"124-eAkaH0wtZQICvPsMH8BPsGbXY7E"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-[{"id":2,"title":"1984","author":"George Orwell","year":1949,"genre":"fiction","read":false,"rating":null},{"id":5,"title":"The Little Prince","author":"Antoine de Saint-Exupéry","year":1943,"genre":"fiction","read":true,"rating":4}]
+{"title":"A Wizard of Earthsea","author":{"name":"Ursula K. Le Guin","id":"6b0daa6da3fc21f07e832a34"},"year":1968,"genre":"fantasy","read":true,"rating":5,"tags":["classic","magic"],"createdAt":"2026-11-30T16:55:09.843Z","updatedAt":"2026-11-30T16:55:09.843Z","id":"6b0daa6da3fc21f07e832a38"}
 ```
 
-### One book
+### 3. Statistics before creation
 
 ```sh
-curl --include http://localhost:3099/api/books/1
+curl --include --silent --show-error --request GET http://localhost:3000/api/stats
 ```
 
 ```http
 HTTP/1.1 200 OK
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 110
-ETag: W/"6e-ifc3caofajoorIYMPwafSn0+dKo"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 111
+ETag: W/"6f-Hl10mb0NJIbl+ZiWMbe9RPd8gHQ"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"id":1,"title":"The Hobbit","author":"J. R. R. Tolkien","year":1937,"genre":"fantasy","read":true,"rating":5}
+{"total":8,"read":5,"unread":3,"averageRating":4.2,"byGenre":{"fantasy":1,"fiction":4,"history":1,"science":2}}
 ```
 
-### Create a book (201 and Location)
+### 4. Create book and Location header
 
 ```sh
-curl --include --request POST --header 'Content-Type: application/json' --data '{"title":"REST Notes","author":"Test Student","year":2024,"genre":"other"}' http://localhost:3099/api/books
+curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"Curl evidence book","author":"6b0daa6da3fc21f07e832a34","year":2020,"genre":"other","read":true,"rating":5,"tags":["Evidence"]}'
 ```
 
 ```http
 HTTP/1.1 201 Created
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
-Location: /api/books/8
+Access-Control-Expose-Headers: X-Total-Count,Location
+Location: /api/books/6b0daa9ee066293d1f6c5915
 Content-Type: application/json; charset=utf-8
-Content-Length: 108
-ETag: W/"6c-Tq1l4GT3Osa+YtfYEzkY2r4PhoM"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 281
+ETag: W/"119-WQYNBMCyQSoSWiS8W9JxB4ugOZQ"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"read":false,"rating":null,"title":"REST Notes","author":"Test Student","year":2024,"genre":"other","id":8}
+{"title":"Curl evidence book","author":{"name":"Ursula K. Le Guin","id":"6b0daa6da3fc21f07e832a34"},"year":2020,"genre":"other","read":true,"rating":5,"tags":["evidence"],"createdAt":"2026-11-30T16:55:58.337Z","updatedAt":"2026-11-30T16:55:58.337Z","id":"6b0daa9ee066293d1f6c5915"}
 ```
 
-### Statistics after creating the book
+### 5. Statistics after creation
 
 ```sh
-curl --include http://localhost:3099/api/stats
+curl --include --silent --show-error --request GET http://localhost:3000/api/stats
 ```
 
 ```http
 HTTP/1.1 200 OK
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 151
-ETag: W/"97-A+M1AjvSdqSdQG53NIQijzIj710"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 135
+ETag: W/"87-sbFiGluZ78SFI848JYm8Xk63GVw"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"total":7,"read":3,"unread":4,"averageRating":4.333333333333333,"byGenre":{"fantasy":1,"fiction":2,"science":1,"history":1,"non-fiction":1,"other":1}}
+{"total":9,"read":6,"unread":3,"averageRating":4.333333333333333,"byGenre":{"fantasy":1,"fiction":4,"history":1,"other":1,"science":2}}
 ```
 
-### Invalid year (400)
+### 6. Invalid schema fields and details
 
 ```sh
-curl --include --request POST --header 'Content-Type: application/json' --data '{"title":"REST Notes","author":"Test Student","year":999,"genre":"other"}' http://localhost:3099/api/books
+curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":" ","author":"6b0daa6da3fc21f07e832a34","year":999,"genre":"wrong"}'
 ```
 
 ```http
 HTTP/1.1 400 Bad Request
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 65
-ETag: W/"41-Y4opfmVtgwtw5mwxTQun/KWhBfw"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 206
+ETag: W/"ce-sNHZc0UjeFw96sYPx7bRjYYwCB4"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"error":"year must be an integer from 1000 to the current year"}
+{"error":"Validation failed","details":["title: Path `title` is required.","year: Path `year` (999) is less than minimum allowed value (1000).","genre: `wrong` is not a valid enum value for path `genre`."]}
 ```
 
-### Repeated query parameter (400)
+### 7. Unread book cannot have rating
 
 ```sh
-curl --include 'http://localhost:3099/api/books?genre=fiction&genre=history'
+curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"Unread example","author":"6b0daa6da3fc21f07e832a34","year":2020,"rating":4}'
 ```
 
 ```http
 HTTP/1.1 400 Bad Request
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 54
-ETag: W/"36-IZzciCoGJsoVLecxPqow1HazVJM"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 125
+ETag: W/"7d-NhSMjemHsBjkCNTfsAkHN1++mYs"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"error":"Query parameter genre must not be repeated"}
+{"error":"Validation failed","details":["rating: rating must be an integer from 1 to 5 and is allowed only for a read book"]}
 ```
 
-### Missing book (404)
+### 8. Malformed id
 
 ```sh
-curl --include http://localhost:3099/api/books/99999
+curl --include --silent --show-error --request GET http://localhost:3000/api/books/not-an-id
+```
+
+```http
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 28
+ETag: W/"1c-yzeGeFbXoUp71HSkOL6vJVR7Lko"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Invalid ObjectId"}
+```
+
+### 9. Well-formed missing id
+
+```sh
+curl --include --silent --show-error --request GET http://localhost:3000/api/books/000000000000000000000000
 ```
 
 ```http
 HTTP/1.1 404 Not Found
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
 Content-Length: 26
 ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
 {"error":"Book not found"}
 ```
 
-### Case-insensitive duplicate (409)
+### 10. Missing referenced author
 
 ```sh
-curl --include --request POST --header 'Content-Type: application/json' --data '{"title":"rest notes","author":"test student","year":2024,"genre":"other"}' http://localhost:3099/api/books
+curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"Missing author example","author":"000000000000000000000000","year":2020}'
+```
+
+```http
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
+Content-Type: application/json; charset=utf-8
+Content-Length: 55
+ETag: W/"37-yWsbHReosiObF/5viKM7NA7QlCU"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"author must be the id of an existing author"}
+```
+
+### 11. Case-insensitive duplicate from database index
+
+```sh
+curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"CURL EVIDENCE BOOK","author":"6b0daa6da3fc21f07e832a34","year":2020,"genre":"other","read":true,"rating":5,"tags":["Evidence"]}'
 ```
 
 ```http
 HTTP/1.1 409 Conflict
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 60
-ETag: W/"3c-YJy0XpDp5agPe/8cl8QkvyagI8A"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 63
+ETag: W/"3f-hqYOddssbPo87/s+PkTQhr4i3bM"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"error":"A book with this title and author already exists"}
+{"error":"A record with the same unique fields already exists"}
 ```
 
-### PUT replaces the complete book
+### 12. Author with books cannot be deleted
 
 ```sh
-curl --include --request PUT --header 'Content-Type: application/json' --data '{"title":"Revised REST Notes","author":"Test Student","year":2025,"genre":"other","read":true,"rating":4}' http://localhost:3099/api/books/8
+curl --include --silent --show-error --request DELETE http://localhost:3000/api/authors/6b0daa6da3fc21f07e832a34
 ```
 
 ```http
-HTTP/1.1 200 OK
+HTTP/1.1 409 Conflict
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 112
-ETag: W/"70-T9G8imGfboxLZb8Kay9zmpAZAUM"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 71
+ETag: W/"47-TRKEvkC5/FhT4Bdr3qxdLL3F26U"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"read":true,"rating":4,"title":"Revised REST Notes","author":"Test Student","year":2025,"genre":"other","id":8}
+{"error":"This author still has books. Delete or reassign them first."}
 ```
 
-### PATCH changes only the rating
+### 13. Delete book with no response body
 
 ```sh
-curl --include --request PATCH --header 'Content-Type: application/json' --data '{"rating":5}' http://localhost:3099/api/books/8
-```
-
-```http
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 112
-ETag: W/"70-f5NWvu14Xbi/ldMl6/NKv12C5qU"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"read":true,"rating":5,"title":"Revised REST Notes","author":"Test Student","year":2025,"genre":"other","id":8}
-```
-
-### PATCH marks unread and clears the rating
-
-```sh
-curl --include --request PATCH --header 'Content-Type: application/json' --data '{"read":false,"rating":null}' http://localhost:3099/api/books/8
-```
-
-```http
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 116
-ETag: W/"74-n4sENVwjXY/lmPVW3CBlyIjQqoc"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"read":false,"rating":null,"title":"Revised REST Notes","author":"Test Student","year":2025,"genre":"other","id":8}
-```
-
-### Delete with an empty 204 response
-
-```sh
-curl --include --request DELETE http://localhost:3099/api/books/8
+curl --include --silent --show-error --request DELETE http://localhost:3000/api/books/6b0daa9ee066293d1f6c5915
 ```
 
 ```http
 HTTP/1.1 204 No Content
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Access-Control-Expose-Headers: X-Total-Count,Location
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 ```
 
-### Same delete repeated (404)
+### 14. Repeat delete returns not found
 
 ```sh
-curl --include --request DELETE http://localhost:3099/api/books/8
+curl --include --silent --show-error --request DELETE http://localhost:3000/api/books/6b0daa9ee066293d1f6c5915
 ```
 
 ```http
 HTTP/1.1 404 Not Found
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
 Content-Length: 26
 ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
 {"error":"Book not found"}
 ```
 
-### Statistics after deleting
+### 15. Statistics after deletion
 
 ```sh
-curl --include http://localhost:3099/api/stats
+curl --include --silent --show-error --request GET http://localhost:3000/api/stats
 ```
 
 ```http
 HTTP/1.1 200 OK
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 141
-ETag: W/"8d-uj3JSlW6d94/+z/wwWQfOG47dTk"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 111
+ETag: W/"6f-Hl10mb0NJIbl+ZiWMbe9RPd8gHQ"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"total":6,"read":3,"unread":3,"averageRating":4.333333333333333,"byGenre":{"fantasy":1,"fiction":2,"science":1,"history":1,"non-fiction":1}}
+{"total":8,"read":5,"unread":3,"averageRating":4.2,"byGenre":{"fantasy":1,"fiction":4,"history":1,"science":2}}
 ```
 
-### Malformed JSON (400)
+### 16. Invalid repeated query parameter
 
 ```sh
-curl --include --request POST --header 'Content-Type: application/json' --data '{"title":' http://localhost:3099/api/books
+curl --include --silent --show-error --request GET 'http://localhost:3000/api/books?read=true&read=false'
 ```
 
 ```http
 HTTP/1.1 400 Bad Request
 X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
+Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
-Content-Length: 31
-ETag: W/"1f-mmbNKNr5+JE5unTdzNmIUtedyt8"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
+Content-Length: 42
+ETag: W/"2a-Vi8nB9gvN6h4SWjAeQV37Js+UvA"
+Date: Mon, 30 Nov 2026 16:55:58 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"error":"Malformed JSON body"}
+{"error":"Repeated query parameter: read"}
 ```
 
-### Deliberate async error (500)
+## mongosh evidence
+
+Run these from the repository root:
 
 ```sh
-curl --include http://localhost:3099/api/crash
+docker compose exec -T mongodb mongosh readinglist --quiet --eval 'print("db.books.findOne()"); printjson(db.books.findOne()); print("db.authors.findOne()"); printjson(db.authors.findOne()); print("db.books.getIndexes()"); printjson(db.books.getIndexes()); print("MongoDB version: " + db.version())'
 ```
 
-```http
-HTTP/1.1 500 Internal Server Error
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5179
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 32
-ETag: W/"20-cI8B1wZuBEyTE5ClDvphKZx7wd0"
-Date: Sun, 22 Nov 2026 21:15:17 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
+The book's `author` is stored as an ObjectId, not a nested author object; tags are embedded strings. The separate author document holds the name and birth year. The `titleKey_1_author_1` entry has `unique: true`, so its two fields enforce a case-insensitive title per author after normalization. Internal `_id`, `__v` and `titleKey` appear in MongoDB itself but are removed or transformed in API JSON.
 
-{"error":"Something went wrong"}
+Actual output:
+
+```text
+db.books.findOne()
+{
+  _id: ObjectId('6b0daa6da3fc21f07e832a3a'),
+  title: 'The Dispossessed',
+  author: ObjectId('6b0daa6da3fc21f07e832a34'),
+  year: 1974,
+  genre: 'fiction',
+  read: false,
+  rating: null,
+  tags: [
+    'political'
+  ],
+  titleKey: 'the dispossessed',
+  createdAt: ISODate('2026-11-30T16:55:09.843Z'),
+  updatedAt: ISODate('2026-11-30T16:55:09.843Z'),
+  __v: 0
+}
+db.authors.findOne()
+{
+  _id: ObjectId('6b0daa6da3fc21f07e832a35'),
+  name: 'Aldous Huxley',
+  born: 1894,
+  createdAt: ISODate('2026-11-30T16:55:09.820Z'),
+  updatedAt: ISODate('2026-11-30T16:55:09.820Z'),
+  __v: 0
+}
+db.books.getIndexes()
+[
+  {
+    v: 2,
+    key: {
+      _id: 1
+    },
+    name: '_id_'
+  },
+  {
+    v: 2,
+    key: {
+      titleKey: 1,
+      author: 1
+    },
+    name: 'titleKey_1_author_1',
+    unique: true
+  }
+]
+MongoDB version: 8.3.17
+
 ```
