@@ -1,0 +1,1 @@
+{"name":"studytrack","version":"1.0.0","private":true,"type":"module","scripts":{"start":"npm start --prefix server","dev:server":"npm run dev --prefix server","dev:client":"npm run dev --prefix client","build":"npm run build --prefix client","test":"npm test --prefix server && node --test client/test/*.test.js"},"engines":{"node":">=26"}}
