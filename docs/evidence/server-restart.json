@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "checks": [
+    "real server process stopped and restarted",
+    "same SQLite file retained course and task",
+    "HTTP API available after restart"
+  ],
+  "courseCount": 1,
+  "taskCount": 1,
+  "logs": [
+    "StudyTrack: http://localhost:44841\n",
+    "StudyTrack: http://localhost:44841\n"
+  ]
+}
