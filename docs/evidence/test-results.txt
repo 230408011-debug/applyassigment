@@ -1,0 +1,82 @@
+
+> studytrack@1.0.0 pretest
+> npm run build
+
+
+> studytrack@1.0.0 build
+> npm run build --prefix client
+
+
+> studytrack-client@1.0.0 build
+> vite build
+
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 30 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.52 kB │ gzip:  0.34 kB
+dist/assets/index-BmRiq8JK.css    6.62 kB │ gzip:  2.25 kB
+dist/assets/index-BClDvkYS.js   233.85 kB │ gzip: 72.80 kB
+
+✓ built in 242ms
+npm notice
+npm notice New major version of npm available! 11.20.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm notice
+npm notice New major version of npm available! 11.20.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> studytrack@1.0.0 test
+> npm test --prefix server && node --test client/test/*.test.js
+
+
+> studytrack-server@1.0.0 test
+> node --test test/*.test.js
+
+✔ courses normalize fields, sort, edit and enforce case-insensitive unique codes (115.406493ms)
+✔ task CRUD returns joined course fields and saves completion and reopening (24.026ms)
+✔ course deletion is guarded until tasks are moved and SQLite also enforces the relationship (21.818154ms)
+✔ invalid course fields return individual errors and never write records (17.976234ms)
+✔ calendar rules reject invalid dates, allow leap days and return all bad task fields (25.963473ms)
+✔ missing courses and invalid replacements fail without changing the saved task (16.130155ms)
+✔ bad IDs are 400, absent IDs are 404 and JSON errors remain JSON (14.339612ms)
+✔ record contents and foreign keys survive closing and reopening a file database (21.540123ms)
+✔ demo seed is repeatable without deleting existing student data (180.47067ms)
+✔ production serves the built React entry and bundle while API routes stay JSON (12.692424ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 605.628332
+npm notice
+npm notice New major version of npm available! 11.20.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+✔ today uses local calendar components rather than UTC conversion (1.365469ms)
+✔ yesterday is overdue, today is pending and finished past tasks are completed (0.166099ms)
+✔ search course and state combine without changing original state (0.990202ms)
+✔ dashboard counts all tasks and includes overdue in pending (0.210295ms)
+✔ next tasks are the earliest five unfinished items without mutation (8.810071ms)
+✔ calendar day follows local midnight on both sides of UTC (80.490465ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 175.693088
+npm notice
+npm notice New major version of npm available! 11.20.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
