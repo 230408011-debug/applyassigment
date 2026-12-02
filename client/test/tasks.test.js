@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { localDay, taskState, filterTasks, summarize, upcoming } from '../src/lib/tasks.js';
 const today = '2026-12-02';
 const tasks = [
@@ -30,4 +31,16 @@ test('next tasks are the earliest five unfinished items without mutation', () =>
   const data = Array.from({ length: 9 }, (_, i) => ({ id: 9 - i, dueDate: '2026-12-07', completed: i === 0 }));
   assert.deepEqual(upcoming(data).map((t) => t.id), [1, 2, 3, 4, 5]); assert.equal(data[0].id, 9);
   assert.deepEqual(upcoming(tasks).map((t) => t.id), [1, 2, 4]);
+});
+
+test('calendar day follows local midnight on both sides of UTC', () => {
+  const moduleUrl = new URL('../src/lib/tasks.js', import.meta.url).href;
+  for (const [timezone, instant, expected] of [
+    ['Pacific/Auckland', '2026-12-01T11:30:00Z', '2026-12-02'],
+    ['America/Los_Angeles', '2026-12-02T07:30:00Z', '2026-12-01']
+  ]) {
+    const code = `import {localDay} from ${JSON.stringify(moduleUrl)}; console.log(localDay(new Date(${JSON.stringify(instant)})));`;
+    const actual = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: timezone }, encoding: 'utf8' }).trim();
+    assert.equal(actual, expected, timezone);
+  }
 });
