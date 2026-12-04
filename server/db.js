@@ -4,7 +4,7 @@ import Author from './models/Author.js';
 import User from './models/User.js';
 
 export async function connectDatabase() {
-  mongoose.set('debug', process.env.MONGOOSE_DEBUG === 'true');
+  mongoose.set('debug', false); // Database debug output could expose password hashes.
   await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist', {
     serverSelectionTimeoutMS: 3000
   });
