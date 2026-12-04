@@ -11,7 +11,7 @@
     "seed-admin": "node --env-file=.env seed-admin.js"
   },
   "keywords": [],
-  "author": "\u00d6zcan \u00d6zt\u00fcrk",
+  "author": "Özcan Öztürk",
   "license": "ISC",
   "type": "module",
   "engines": {
@@ -23,5 +23,8 @@
     "mongoose": "^9.13.0",
     "bcrypt": "^6.0.0",
     "jsonwebtoken": "^9.0.2"
+  },
+  "allowScripts": {
+    "bcrypt@6.0.0": true
   }
 }
