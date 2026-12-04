@@ -3,6 +3,7 @@ import { toJSON } from './toJSON.js';
 
 export const genres = ['fiction', 'non-fiction', 'science', 'history', 'fantasy', 'other'];
 const bookSchema = new mongoose.Schema({
+  owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   title: { type: String, required: true, trim: true, minlength: 1, maxlength: 100 },
   author: { type: mongoose.Schema.Types.ObjectId, ref: 'Author', required: true },
   year: {
@@ -31,6 +32,6 @@ bookSchema.pre('validate', function () {
   // The rating constraint depends on read, including a PATCH that changes only read.
   if (this.isModified('read')) this.markModified('rating');
 });
-bookSchema.index({ titleKey: 1, author: 1 }, { unique: true });
+bookSchema.index({ owner: 1, titleKey: 1, author: 1 }, { unique: true });
 
 export default mongoose.model('Book', bookSchema);
