@@ -31,3 +31,10 @@ form label { flex: 1 1 170px; }
 .authors li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid #d5dfe5; border-radius: 4px; }
 .pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 0; }
 .error { white-space: pre-line; overflow-wrap: anywhere; }
+.login-page { max-width: 580px; }
+.login-page form { margin-bottom: 1rem; }
+.login-page input { margin-bottom: 1rem; }
+.login-page form label { display: block; }
+.login-page fieldset { display: block; }
+.authors button { margin: 0.2rem; }
+header button { margin-bottom: 0.5rem; }
