@@ -8,7 +8,7 @@ import BookList from '../components/BookList.jsx';
 import Authors from '../components/Authors.jsx';
 import Pagination from '../components/Pagination.jsx';
 import '../App.css';
-import { useAuth } from '../AuthContext.jsx';
+import { useAuth } from '../useAuth.js';
 
 export default function BooksPage() {
   const { user, logout } = useAuth();

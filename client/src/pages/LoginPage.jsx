@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../AuthContext.jsx';
+import { useAuth } from '../useAuth.js';
 import { SessionLoading } from '../ProtectedRoute.jsx';
 export default function LoginPage() {
   const auth = useAuth(); const location = useLocation(), navigate = useNavigate();

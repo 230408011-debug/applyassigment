@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from './AuthContext.jsx';
+import { useAuth } from './useAuth.js';
 export function SessionLoading() {
   const { restoreError, retryRestore } = useAuth();
   return restoreError ? <main><div role="alert"><p>{restoreError}</p><button onClick={retryRestore}>Retry session</button></div></main>
