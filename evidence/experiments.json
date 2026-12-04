@@ -1,75 +1,58 @@
 {
-  "duplicate": {
-    "name": "MongoServerError",
-    "code": 11000
-  },
-  "updateWithoutValidators": {
-    "storedYear": 2027
-  },
-  "updateWithValidators": {
-    "name": "ValidationError",
-    "field": "year"
-  },
-  "deletedReference": {
-    "deleteStatus": 204,
-    "status": 200,
-    "book": {
-      "title": "Scratch case test",
-      "author": null,
-      "year": 2020,
-      "genre": "other",
-      "read": false,
-      "rating": null,
-      "tags": [],
-      "createdAt": "2026-11-30T16:55:57.697Z",
-      "updatedAt": "2026-11-30T16:55:57.718Z",
-      "id": "6b0daa9d0ae4748d510950c0"
+  "capturedAt": "2026-12-04T19:00:17.188Z",
+  "hashing": {
+    "10": {
+      "milliseconds": [
+        75.41,
+        77.47,
+        72.34
+      ],
+      "meanMs": 75.07
+    },
+    "14": {
+      "milliseconds": [
+        1246.21,
+        1213.04,
+        1342.69
+      ],
+      "meanMs": 1267.31
     }
   },
-  "populate": {
-    "books": 10,
-    "queryCount": 2,
-    "queries": [
-      {
-        "collection": "books",
-        "method": "find",
-        "query": {}
+  "loginTiming": {
+    "wrongPassword": {
+      "milliseconds": [
+        333.01,
+        307.4,
+        336,
+        301.54,
+        305.01,
+        320.21
+      ],
+      "meanMs": 317.19,
+      "body": {
+        "error": "Invalid email or password"
       },
-      {
-        "collection": "authors",
-        "method": "find",
-        "query": {
-          "_id": {
-            "$in": [
-              "6b0daa6da3fc21f07e832a34",
-              "6b0daa6da3fc21f07e832a35",
-              "6b0daa6da3fc21f07e832a37",
-              "6b0daa6da3fc21f07e832a36",
-              "6b0daa9d0ae4748d510950bf"
-            ]
-          }
-        }
-      }
-    ]
-  },
-  "lean": {
-    "plainHasUnderscoreId": true,
-    "plainHasId": false,
-    "normalHasUnderscoreId": false,
-    "normalHasId": true
-  },
-  "idChecks": {
-    "hex": {
-      "isValid": true,
-      "strict": true
+      "challenge": "Bearer"
     },
-    "document": {
-      "isValid": true,
-      "strict": false
-    },
-    "malformed": {
-      "isValid": false,
-      "strict": false
+    "unknownEmail": {
+      "milliseconds": [
+        299.94,
+        304.19,
+        298.69,
+        309.14,
+        390.31,
+        297.07
+      ],
+      "meanMs": 316.56,
+      "body": {
+        "error": "Invalid email or password"
+      },
+      "challenge": "Bearer"
     }
+  },
+  "tampering": {
+    "responseStatus": 401,
+    "decodeRole": "admin",
+    "explanation": "decode reads the forged claim; authorization uses verified HS256 tokens instead."
   }
 }

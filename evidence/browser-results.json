@@ -1,19 +1,745 @@
 {
   "passed": true,
   "checks": [
-    "author creation and guarded deletion",
-    "reference selection and embedded normalized tags",
-    "combined filters and literal title search",
-    "disabled pending submit without optimistic write",
-    "server 409 and 400 field details",
-    "PUT edits",
-    "PATCH read and rating",
-    "DELETE and statistics refresh",
-    "pagination count and last-page deletion",
-    "aborted stale requests",
-    "server error and retry",
-    "mobile width",
-    "no JavaScript exceptions"
+    "public registration and login",
+    "requested URL restored after login",
+    "session survives reload with token available for first request",
+    "only token and user in localStorage",
+    "401 clears session and redirects with message",
+    "normal users cannot see admin controls",
+    "book CRUD rating tags validation and duplicate errors",
+    "combined author/tag filters",
+    "last-page deletion returns to previous page",
+    "no optimistic create and disabled pending submit",
+    "stale requests aborted",
+    "admin author edit/delete and cross-user 409 guard",
+    "server 403 displayed after database role changes",
+    "genuine short-lived token expiry on reload",
+    "mobile width and no page exceptions"
   ],
-  "abortedRequests": 5
+  "abortedRequests": 22,
+  "oldTokenAfterLogoutStatus": 200,
+  "preflight": {
+    "request": {
+      "url": "http://localhost:3011/api/books?sort=createdAt&order=asc&page=1&limit=10",
+      "headers": {
+        "Accept": "*/*",
+        "Access-Control-Request-Headers": "authorization",
+        "Access-Control-Request-Method": "GET",
+        "Origin": "http://localhost:5181",
+        "Sec-Fetch-Mode": "cors",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+      }
+    },
+    "status": 204,
+    "headers": {
+      "Access-Control-Allow-Headers": "authorization",
+      "Access-Control-Allow-Methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+      "Access-Control-Allow-Origin": "http://localhost:5181",
+      "Access-Control-Expose-Headers": "X-Total-Count,Location,WWW-Authenticate",
+      "Connection": "keep-alive",
+      "Content-Length": "0",
+      "Date": "Fri, 04 Dec 2026 18:55:49 GMT",
+      "Keep-Alive": "timeout=5",
+      "Vary": "Origin, Access-Control-Request-Headers",
+      "X-Powered-By": "Express"
+    }
+  },
+  "requestMetadata": [
+    {
+      "method": "GET",
+      "path": "/src/api/auth.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/request.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/session.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/books.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/authors.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "hasAuthorization": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/auth.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/request.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/session.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/books.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/authors.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/me",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/me",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "PUT",
+      "path": "/api/books/6b130cb9ac321ace7cf2bee6",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/books/6b130cb9ac321ace7cf2bee6",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/books/6b130cb9ac321ace7cf2bee6",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/books/6b130cb9ac321ace7cf2bee6",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/books/6b130cb9ac321ace7cf2bee6",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/authors/6b130cbbac321ace7cf2beea",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/authors/6b130cbbac321ace7cf2beea",
+      "hasAuthorization": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/authors/6b130cbbac321ace7cf2beea",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/stats",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/authors",
+      "hasAuthorization": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/authors/6b130b4110991ed10cee6c54",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/auth.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/request.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/session.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/books.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/src/api/authors.js",
+      "hasAuthorization": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/me",
+      "hasAuthorization": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/me",
+      "hasAuthorization": true
+    }
+  ]
 }

@@ -1,27 +1,29 @@
-db.books.findOne()
+db.users.findOne()
 {
-  _id: ObjectId('6b0daa6da3fc21f07e832a3a'),
-  title: 'The Dispossessed',
-  author: ObjectId('6b0daa6da3fc21f07e832a34'),
-  year: 1974,
-  genre: 'fiction',
-  read: false,
-  rating: null,
-  tags: [
-    'political'
-  ],
-  titleKey: 'the dispossessed',
-  createdAt: ISODate('2026-11-30T16:55:09.843Z'),
-  updatedAt: ISODate('2026-11-30T16:55:09.843Z'),
+  _id: ObjectId('6b130b4110991ed10cee6c51'),
+  email: 'reader1@example.com',
+  passwordHash: '$2b$12$<bcrypt hash redacted>',
+  role: 'user',
+  createdAt: ISODate('2026-12-04T18:49:37.032Z'),
+  updatedAt: ISODate('2026-12-04T18:49:37.032Z'),
   __v: 0
 }
-db.authors.findOne()
+db.books.findOne()
 {
-  _id: ObjectId('6b0daa6da3fc21f07e832a35'),
-  name: 'Aldous Huxley',
-  born: 1894,
-  createdAt: ISODate('2026-11-30T16:55:09.820Z'),
-  updatedAt: ISODate('2026-11-30T16:55:09.820Z'),
+  _id: ObjectId('6b130b4110991ed10cee6c5b'),
+  owner: ObjectId('6b130b4110991ed10cee6c51'),
+  title: 'Brave New World',
+  author: ObjectId('6b130b4110991ed10cee6c55'),
+  year: 1932,
+  genre: 'fiction',
+  read: true,
+  rating: 4,
+  tags: [
+    'dystopia'
+  ],
+  titleKey: 'brave new world',
+  createdAt: ISODate('2026-12-04T18:49:37.660Z'),
+  updatedAt: ISODate('2026-12-04T18:49:37.660Z'),
   __v: 0
 }
 db.books.getIndexes()
@@ -36,10 +38,11 @@ db.books.getIndexes()
   {
     v: 2,
     key: {
+      owner: 1,
       titleKey: 1,
       author: 1
     },
-    name: 'titleKey_1_author_1',
+    name: 'owner_1_titleKey_1_author_1',
     unique: true
   }
 ]

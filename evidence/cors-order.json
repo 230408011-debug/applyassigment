@@ -1,0 +1,50 @@
+{
+  "capturedAt": "2026-12-04T19:01:14.863Z",
+  "pageOrigin": "http://localhost:5181",
+  "events": {
+    "wrong": [
+      {
+        "method": "OPTIONS",
+        "status": 401,
+        "authorizationHeaderPresent": false,
+        "allowOrigin": null,
+        "allowHeaders": null,
+        "allowMethods": null
+      }
+    ],
+    "correct": [
+      {
+        "method": "OPTIONS",
+        "status": 204,
+        "authorizationHeaderPresent": false,
+        "allowOrigin": "http://localhost:5181",
+        "allowHeaders": "authorization",
+        "allowMethods": "GET,HEAD,PUT,PATCH,POST,DELETE"
+      },
+      {
+        "method": "GET",
+        "status": 200,
+        "authorizationHeaderPresent": true,
+        "allowOrigin": "http://localhost:5181",
+        "allowHeaders": null,
+        "allowMethods": null
+      }
+    ]
+  },
+  "outcomes": {
+    "wrong": {
+      "error": "TypeError",
+      "message": "Failed to fetch"
+    },
+    "correct": {
+      "status": 200,
+      "body": {
+        "ok": true
+      }
+    }
+  },
+  "browserConsoleErrors": [
+    "Access to fetch at 'http://127.0.0.1:44225/api/cors-check' from origin 'http://localhost:5181' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+    "Failed to load resource: net::ERR_FAILED"
+  ]
+}

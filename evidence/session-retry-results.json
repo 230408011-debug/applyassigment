@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "duplicateRegistrationKeepsTypedValues": true,
+  "loginSubmitDisabledWhilePending": true,
+  "server500RetainsStoredSession": true,
+  "retryVerifiesSessionAndReturnsToBooks": true
+}

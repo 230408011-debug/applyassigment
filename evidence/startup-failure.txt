@@ -1,3 +1,0 @@
-Cannot start API: MongoDB connection or index initialization failed. Check MONGODB_URI and Docker. connect ECONNREFUSED 127.0.0.1:27018
-
-Exit status: 1
