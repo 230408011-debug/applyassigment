@@ -1,0 +1,15 @@
+
+> client@0.0.0 test
+> node --test test/*.test.js
+
+✔ missing and malformed stored sessions do not create an authenticated user (1.491679ms)
+✔ empty bearer or incomplete cached user is rejected and cleared (4.116272ms)
+✔ storage contains only token and user, and logout removes it (0.84903ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 76.897039

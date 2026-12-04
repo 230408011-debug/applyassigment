@@ -1,559 +1,138 @@
-# Reading List — Assignment 10
+# Assignment 11 — Reading List authentication
 
-Özcan Öztürk · 230408011 · CMP309 Web Programming
+Özcan Öztürk — 230408011 — CMP309 Web Programming
 
-This continues my Assignment 9 Reading List in the same repository. The server now stores books and authors in MongoDB through Mongoose. Authors are shared references; tags stay inside each book. There is no login, and the React page uses ordinary CSS.
+This continues Assignment 10 in the same repository. The `assignment10-final` tag points to the previous submission (3313f138); new work is on `assignment11`. The commits record actual development times, without backdating. The instructor determines whether the elapsed development period satisfies the course's progress requirement.
 
-GitHub branch: [assignment10](https://github.com/230408011-debug/applyassigment/tree/assignment10). The `assignment9-final` tag marks the previous assignment's final commit (`eefc72e`). The development commits after that tag contain the changes for this assignment; the old in-memory store and validator were removed together in their own commit.
+## Run locally
 
-## Install and run
-
-I used Node.js **26.13.1 LTS**, Express **5.3.0**, Mongoose **9.13.0**, and Docker Compose. `mongo:8` resolved to MongoDB **8.3.17** when I tested it. Install Node's current LTS and Docker with Compose first, then:
+Use Node.js 26 LTS, Docker Compose and npm. This project uses ES modules, Express 5, Mongoose 9, bcrypt 6, jsonwebtoken 9 and React with React Router. No Express Router, cookies, sessions, dotenv, body-parser or Vite proxy is used.
 
 ```sh
-git clone --branch assignment10 https://github.com/230408011-debug/applyassigment.git assignment10
-cd assignment10
+git clone --branch assignment11 https://github.com/230408011-debug/applyassigment.git assignment11
+cd assignment11
 docker compose up -d
-docker compose ps
-cp server/.env.example server/.env
-cp client/.env.example client/.env
 npm ci --prefix server
 npm ci --prefix client
+npm run init-env --prefix server
+cp client/.env.example client/.env
 npm run seed --prefix server
 npm start --prefix server
+# In another terminal:
+npm run dev --prefix client
 ```
 
-Wait until the MongoDB health check reports healthy before seeding. In another terminal, from the same repository root:
+The environment generator creates `server/.env` using cryptographic randomness and refuses to overwrite an existing file. Read the seed credentials from that private local file; never commit it. Seed resets users, authors and books in the configured database, so use a development database. `reader1@example.com` owns five books, `reader2@example.com` owns three, and `admin@example.com` has the admin role; all three initially use SEED_PASSWORD. There are four authors, three genres, rated books and tagged books.
 
-```sh
-npm run dev --prefix client -- --host 127.0.0.1 --port 5173
-```
+Run `npm run seed-admin --prefix server` to create or update only ADMIN_EMAIL with ADMIN_PASSWORD and role admin. Existing user IDs are preserved, missing credentials fail clearly, and no public endpoint creates an admin. The ordinary seed and the targeted admin seed intentionally read different password variables.
 
-Open **http://localhost:5173**. The API is **http://localhost:3000/api**. For server development, use `npm run dev --prefix server`, which uses Node's built-in `--watch`. Stop the running server before starting another server on the same port.
+Defaults are API port 3000, client origin http://localhost:5173 and MongoDB database `readinglist11`. The recorded runs used API 3011 and client 5181 with matching environment settings; change PORT, CLIENT_ORIGIN and client VITE_API_URL together when repeating that setup. The database is separate from the previous assignment's `readinglist` database.
 
-| Setting | File to edit locally | Default/example |
-| --- | --- | --- |
-| `PORT` | `server/.env` | `3000` |
-| `CLIENT_ORIGIN` | `server/.env` | `http://localhost:5173` |
-| `MONGODB_URI` | `server/.env` | `mongodb://127.0.0.1:27017/readinglist` |
-| `VITE_API_URL` | `client/.env` | `http://localhost:3000` |
+| Variable | Purpose |
+| --- | --- |
+| PORT | API listening port |
+| CLIENT_ORIGIN | Exact allowed browser origin |
+| MONGODB_URI | Mongo connection and development database |
+| JWT_SECRET | At least 32 characters; generated with randomBytes(32) as hex |
+| JWT_EXPIRES_IN | Default 1h; explicit time units or positive numeric seconds |
+| SEED_PASSWORD | Password for the three general seed accounts |
+| ADMIN_EMAIL / ADMIN_PASSWORD | Targeted admin seed credentials |
+| VITE_API_URL | Client API origin, in client/.env |
 
-Restart the relevant process after changing configuration. The API URL does not include `/api`. `MONGOOSE_DEBUG=true` is an optional server environment setting for query logging. In this cloud workspace I needed `docker --host=unix:///var/run/docker.sock compose ...`; on a normal local Docker installation, the shorter commands above use its configured Docker context.
+## Files and data
 
-`npm run seed --prefix server` **empties both collections** and recreates four authors and eight books, including four genres, five rated books, and six books with tags. It can be repeated and disconnects when finished. Normal server startup never seeds or deletes data.
+`server/server.js` exports createApp and declares every route directly on app. `start.js` validates configuration, connects MongoDB and starts listening. Models contain User, Author and Book; middleware contains authentication, role checking, ID validation and the finish-event request logger. Password and admin helpers are shared by the relevant routes and scripts. `create-local-env.js`, `seed.js`, `seed-admin.js`, `experiments.js` and `test/api.test.js` cover setup, reproducibility and checks.
 
-`docker compose down` stops the database without deleting the named volume. `docker compose down -v` deletes this project's database volume and its data; that command was used only for the required persistence experiment.
+The User model trims/lowercases email, applies a unique index and plausible address validation, stores passwordHash with select:false, and defaults role to user. Shared JSON transforms remove _id, __v and passwordHash and expose id. Passwords require at least eight characters and at most 72 UTF-8 bytes; hashes use bcrypt cost 12. Neither responses nor logs contain passwords or hashes.
 
-## Files and choices
+Every Book has a required User owner. Startup synchronizes Book indexes, replacing the old global title/author uniqueness with `(owner, titleKey, author)` uniqueness. This synchronization intentionally changes indexes in the configured development database; review it before using a different database. Legacy ownerless books are not assigned to an arbitrary user; the provided reset seed creates owned records.
 
-```text
-compose.yaml                  MongoDB 8, loopback port, health check, named volume
-server/
-  server.js                   connect and initialize indexes before listening
-  db.js                       connection and optional debug logging
-  app.js                      middleware, statistics, 404 and error handling
-  models/Author.js             author rules and unique name
-  models/Book.js               book rules, tags, reference and unique compound index
-  models/toJSON.js             shared JSON transform
-  routes/authors.js            author CRUD and deletion guard
-  routes/books.js              book CRUD, populate and paging
-  lib/input.js                body allowlists and ObjectId checks
-  lib/query.js                query parsing and literal search escaping
-  lib/errors.js               shared database-error translation
-  seed.js                     repeatable sample data
-  experiments.js              isolated scratch experiments, not an API import
-  test/api.test.js             integration tests using a separate real database
-  .env.example                safe configuration example
-client/
-  src/api/request.js           the shared Fetch helper
-  src/api/books.js             books and statistics requests
-  src/api/authors.js           author requests
-  src/components/              forms, authors, filters, list, stats and paging
-  src/App.jsx                 state, effects, AbortController and confirmed changes
-  .env.example                API origin example
-evidence/                     actual test results, experiments and screenshots
-```
+The client separates request/session helpers, AuthContext, useAuth and ProtectedRoute. Stored token and user load before the first API request; `/api/me` verifies the restored session. A bootstrap server error offers retry without deleting a valid session, while a challenged 401 clears it and returns to login with a message. Login restores the originally requested internal location. Only token and public user fields are stored; passwords are never persisted.
 
-All database access in the application uses awaited Mongoose calls. The startup timeout is 3 seconds, and both models' indexes are initialized before accepting requests. An unavailable database produced a clear message and exit status 1; the captured output is in `evidence/startup-failure.txt`.
+## Middleware and API behavior
 
-The schemas own field types, bounds, defaults and custom validation. Mongoose performs its normal casting, for example a numeric year string can become a Number. A `pre('validate')` hook computes the trimmed lowercase `titleKey`; the unique index is `(titleKey, author)`, so differently capitalized copies for the same author produce a real database duplicate-key error. The key is hidden from JSON, while the original title remains readable. Author names are trimmed and unique with MongoDB's normal case-sensitive comparison.
+| Order | Reason |
+| --- | --- |
+| Request logger | Records method, URL, status and duration when response finishes; no bodies or Authorization values |
+| cors | Answers preflight before authentication; exposes count, Location and WWW-Authenticate |
+| express.json | Parses JSON before public and protected handlers |
+| Register/login | Public endpoints |
+| requireAuth prefixes | Protect /api/me, /api/books, /api/stats and /api/authors |
+| validateId, requireRole, handlers | Validate route IDs and apply admin restrictions before mutations |
+| JSON 404, four-argument error handler | Consistent missing routes, malformed JSON 400 and safe unexpected 500 |
 
-A book stores an author's ObjectId and returns the populated `{id, name}`. Both schemas share one transform that replaces `_id` with string `id` and removes `_id`, `__v` and the internal title key. Request bodies are restricted to editable fields, so client-supplied IDs, timestamps and unknown fields do not replace database values.
+POST `/api/auth/register` returns 201 and a public user, ignoring extra role fields. Duplicate email returns 409 and invalid credentials 400. POST `/api/auth/login` returns token and user; unknown email and wrong password both return the same 401 body and Bearer challenge. Unknown users still perform a dummy bcrypt comparison. HS256 tokens contain sub and role plus iat/exp; verification pins HS256 and loads the current database user, so a deleted user loses access and a changed role takes effect immediately.
 
-Book PUT and PATCH load the document, change it, validate the whole document and save it. PUT uses a fresh schema document to require the complete body and restore defaults for omitted optional fields. Changing only `read` also revalidates the rating: switching a rated book to unread without clearing its rating fails; the client sends `rating: null` with that action.
+GET `/api/me` returns the authenticated user. All book reads, creates, updates, deletes, counts and statistics use the authenticated owner; body owner fields are ignored. Another user's book and an absent book both return 404, including for admins. Author reads and additions are available to every authenticated user; PATCH and DELETE require admin and return 403 otherwise. An author referenced by any user's book cannot be deleted (409).
 
-The list combines genre, read, author, tag and title search, sorting and pagination. Search text is escaped before making a case-insensitive regular expression, so `.*` means those two characters. Page queries and matching counts run in `Promise.all`, and `X-Total-Count` is exposed through CORS. Invalid or repeated query parameters return 400. Sorting by rating puts `null` ratings **first in ascending order and last in descending order**, because MongoDB orders BSON null before numeric values; `_id` breaks equal-value ties for stable paging.
+Assignment 10 features remain: populated authors, filtering, search, sorting, paging with X-Total-Count, tags, read toggles, nullable ratings, full PUT replacement defaults, validated PATCH and per-reader statistics. The UI disables pending actions, preserves invalid form values, reports server validation details and cancels stale list requests. Admin edit/delete controls are hidden from readers, and a server 403 is still displayed if a previously permitted action becomes forbidden.
 
-Statistics use Mongoose aggregation with `$group` on each request, without loading the whole collection into JavaScript or saving counters. The average ignores null ratings, returns null when none are rated, and only populated genres appear in `byGenre`. Filters affect the list, not the overall statistics.
-
-The page reloads confirmed server data after changes, shows server validation details, and aborts outdated list requests. It includes author creation/deletion, an author selector, tags, filters and previous/next controls. Deleting the only book on a later page moves back; an additional total-count check handles a page that becomes invalid after another change. The deletion guard is an application check, not a database foreign-key constraint or a transaction that covers concurrent writers.
-
-## Verification
-
-With MongoDB running:
+## Checks
 
 ```sh
 npm test --prefix server
+npm test --prefix client
 npm run lint --prefix client
 npm run build --prefix client
 ```
 
-All **13 integration tests passed** against the separate `readinglist_lab10_test` database. They cover schema defaults and IDs, filters/counts, invalid queries and IDs, author references, whole-document PATCH/PUT rules, the real unique index, author CRUD and guards, statistics, malformed JSON, generic errors, CORS and repeatable seeding. The tests remove only their own test database's documents. Expected invalid-request errors are logged by the error middleware during these tests; the final result is recorded in `evidence/api-test-results.txt`.
+The API suite passed 20 tests against isolated real MongoDB databases, including authorization boundaries, hash privacy, malformed JSON, seed repeatability, index behavior and missing-secret startup. Three storage tests cover valid sessions, absent/corrupt storage and invalid saved user/token records. Actual Chromium checks covered registration/login, refresh, original-location return, expiration, session retry, CRUD, duplicate and validation errors, pagination after deletion, pending controls, request cancellation, mobile layout, admin actions and stale-role 403 responses. See evidence for complete results and reader/admin screenshots. Test database names are separate from the running application database.
 
-A separate headless Chromium check exercised the real React page and API: author creation and guarded deletion, book creation/editing/toggle/rating/deletion, normalized tags, duplicate and field errors, combined filters, paging and last-page deletion, error/retry, pending submit state, stale request cancellation and a 390px mobile viewport. It reported no page exceptions and observed five aborted requests. See `evidence/browser-results.json`, `evidence/desktop.png` and `evidence/mobile.png`; those screenshots are after the deletion test, so they show seven books rather than the eight-book seed.
+## Seven reasoning answers
 
-## Reasoning questions
+1. **CORS ordering.** In the actual wrong-order browser experiment, OPTIONS returned 401 without Access-Control-Allow-Origin; Chromium reported a blocked preflight and never sent GET. With cors before requireAuth, OPTIONS returned 204 and GET returned 200. The preflight advertises Authorization in Access-Control-Request-Headers but does not carry the bearer token itself.
 
-### 1. Persistence
+2. **bcrypt and cost.** SHA-256 is designed to be fast, which helps attackers try many guesses; bcrypt deliberately makes each password guess expensive and includes a salt. Three actual hashes at cost 10 averaged 75.07 ms, while cost 14 averaged 1267.31 ms (about 16.88 times slower) on this machine. Production routes use cost 12; the experiment's timings are machine-dependent.
 
-After restarting a second API process against the same database, the total stayed at eight books and four authors. After `docker compose down` and `docker compose up -d`, those counts were still eight and four; after `down -v` and `up -d`, before any seed, both counts were zero. The `mongo_data:/data/db` mount in `compose.yaml` explains this: the named volume survives ordinary container removal, but `-v` removes it. I recorded the counts and Compose output in `evidence/persistence.json`, then restored the seed only after checking the empty database.
+3. **Signed role claims.** Changing a token's payload role to admin without resigning it returned 401 in the actual curl test. jwt.decode could still read the edited admin claim because decoding is not signature verification. Authentication uses jwt.verify with HS256 pinned, then reads the current database user instead of trusting a stale role claim.
 
-### 2. unique
+4. **401, 403 and 404.** Missing, expired and tampered bearer tokens return 401 with WWW-Authenticate: Bearer. An authenticated reader attempting an admin author deletion receives 403. Reading another user's book returns 404, the same as a missing book, to avoid disclosing ownership or existence.
 
-Creating `Scratch case test` and then `SCRATCH CASE TEST` for the same author produced `MongoServerError` with code **11000**. `unique` creates a database index rather than a Mongoose validator, so it is not a `ValidationError` and the database is what rejects the duplicate. The shared translation helper maps error code 11000 to HTTP 409; there is no search-before-insert duplicate check.
+5. **Unknown-user timing.** Six wrong-password requests averaged 317.19 ms and six unknown-email requests averaged 316.56 ms; both returned the same 401 message. Comparing against a cost-12 dummy hash reduces the obvious lookup-only timing difference. Small measurements do not prove constant-time behavior over a network.
 
-### 3. Update validators
+6. **Logout and revocation.** I logged out in the browser, confirmed local storage was cleared and the page returned to login, then reused the old token with actual curl: it still returned 200. Client logout removes local credentials but does not revoke a signed token before exp. Immediate server revocation would need a denylist or token-version check; this assignment uses short-lived access tokens without implementing refresh or revocation infrastructure.
 
-In the scratch script, `findByIdAndUpdate` with no options stored the future year **2027**; after restoring the valid year, the same update with `runValidators: true` raised a `ValidationError` for `year`. Update validators are opt-in and work on the update rather than a complete document, which also matters when a rating depends on `read`. This is why the real PUT and PATCH routes use find → change → save, with whole-document validation and access to both values.
+7. **Storage tradeoff.** localStorage makes bearer headers straightforward but injected JavaScript can steal its contents, so escaping output and avoiding unsafe HTML remain necessary. An HttpOnly cookie prevents direct JavaScript reads but is automatically attached by the browser and needs appropriate SameSite/CSRF controls. This assignment requires localStorage and Authorization headers rather than cookie sessions.
 
-### 4. Not found versus invalid
+## Self-study and challenges
 
-A malformed ID cannot be cast to ObjectId and would normally cause a Mongoose `CastError`; I reject malformed route IDs early with the stricter ObjectId helper and return 400. A 24-character hexadecimal ID can be queried successfully even if nothing has that ID, in which case `findById` returns null and the API returns 404. The curl captures show both cases separately.
+The [bcrypt documentation](https://github.com/kelektiv/node.bcrypt.js) explains the 72-byte limit; I enforce UTF-8 bytes as well as the minimum character count. The [jsonwebtoken documentation](https://github.com/auth0/node-jsonwebtoken) explains algorithm restrictions, expiry units, TokenExpiredError and JsonWebTokenError; verification failures share a safe challenged 401 while database failures reach the 500 handler. The [Node crypto documentation](https://nodejs.org/api/crypto.html#cryptorandombytessize-callback) informed private secret generation, and [MDN WWW-Authenticate](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/WWW-Authenticate) explains the challenge header.
 
-### 5. Embedding versus referencing
+Refresh tokens would let a client obtain a new short-lived access token through a separate, longer-lived credential with rotation/reuse controls. They are a study topic here, not an implemented endpoint. Dummy hashing, expired tokens and signature tampering were checked experimentally rather than assuming decoded claims were safe.
 
-Tags are small strings that belong to one book, so embedding makes them available with the book without a separate lookup. Authors are shared by many books and have their own fields and routes, so storing a reference avoids repeating author data. If tags later had shared descriptions, moderation or their own editable pages, I would consider a tag collection with references instead.
+The main implementation challenges were removing the previous Router structure while retaining validation, preventing a restored session's first request from losing its token, and distinguishing bootstrap network errors from invalid credentials. MongoDB also refused index creation with less than its required free disk space; removing regenerable caches restored space without deleting project source or database data. Tests and evidence use isolated data and remove temporary experiment users/books afterward.
 
-### 6. Integrity and populate
+## Recorded database output
 
-For the experiment, a temporary scratch API used the same delete operation but deliberately omitted the book-existence guard; its DELETE returned 204, and a subsequent GET of the remaining book returned 200 with `author: null`. The script restored that author and removed its temporary records afterwards; the normal API keeps the 409 guard. Mongoose debug logging for a ten-book list recorded **two queries**: one `books.find`, followed by one `authors.find` with an `$in` list of the referenced IDs. Populate replaces the references in the response with author documents; it does not enforce referential integrity or issue ten separate author queries in this example.
-
-### 7. Secrets and configuration
-
-The real connection setting is in my local `server/.env`, while the committed `server/.env.example` contains only the safe local example; `db.js` also has that password-free local fallback. The `.gitignore` excludes `.env` files and both node_modules directories, while explicitly allowing `.env.example`. A classmate copies the examples and changes their own `MONGODB_URI`, or sets that environment variable for a hosted database, without changing application code. A hosted URI containing a password must stay outside Git.
-
-To repeat the non-destructive scratch checks after seeding:
-
-```sh
-cd server
-node --env-file=.env experiments.js
-```
-
-The script creates temporary records, tests the duplicate index, update validation and a temporary unguarded route, restores the author reference, and cleans up in `finally`. The deliberately unsafe update and delete operations are **only experiments**, not the production routes. Actual structured output is in `evidence/experiments.json`.
-
-## Self-study notes
-
-- [Mongoose validation](https://mongoosejs.com/docs/validation.html) explains the difference between validation and unique indexes, and the limits of update validators. I applied the rules in the schemas and used document saves for changes.
-- [MongoDB case-insensitive indexes](https://www.mongodb.com/docs/manual/core/index-case-insensitive/) describes collation as one option. I chose the assignment's other suggested approach, a normalized field, so the ordinary compound unique index can compare `titleKey` and author; both the scratch test and curl test exercise differently capitalized duplicates.
-- [MongoDB `$group`](https://www.mongodb.com/docs/manual/reference/operator/aggregation/group/) helped with counts, averages and genre totals. I chose aggregation so MongoDB summarizes the data before returning it to the server.
-- [Mongoose ObjectId helpers](https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.isObjectIdOrHexString()) distinguish castable values from actual ObjectIds or 24-character hex strings. My experiment found that a Mongoose document passed `isValidObjectId` but failed `isObjectIdOrHexString`; a real hex ID passed both and `bad` failed both, so route IDs use the strict helper.
-- [Mongoose debug configuration](https://mongoosejs.com/docs/api/mongoose.html#Mongoose.prototype.set()) accepts a callback with the collection, method and arguments. I enabled it only around the populate experiment and saw the two queries recorded in the JSON evidence.
-- [Populate](https://mongoosejs.com/docs/populate.html) describes replacing references and returning null when the referenced document is missing. That matched the deliberately unguarded delete experiment.
-- [Lean queries](https://mongoosejs.com/docs/tutorials/lean.html) return plain objects rather than Mongoose documents. My scratch result had `_id` and no `id` with lean, while the normal document's transformed JSON had `id` and no `_id`; I therefore do not use lean for the API responses.
-- [BSON comparison order](https://www.mongodb.com/docs/manual/reference/bson-type-comparison-order/) explains the position of null ratings in ascending and descending sorts.
-- [Compose logs](https://docs.docker.com/reference/cli/docker/compose/logs/) showed how to inspect the database separately from Express: `docker compose logs --tail 20 mongodb`. I checked startup and connection messages and saved a short actual log tail in `evidence/docker-log-tail.txt`.
-- [Compose down](https://docs.docker.com/reference/cli/docker/compose/down/) explains why named volumes survive `down` and are removed with `down -v`, which agreed with the persistence experiment.
-
-## Challenges
-
-The first seed attempt exposed a mistake in my year bounds: passing a function directly to the numeric `max` option did not give the intended current-year check. I changed it to the numeric current year and reran the seed and invalid-year tests. I also had to handle a PATCH that changes only `read`, because otherwise an existing rating could escape validation, and distinguish a replacement body's defaults from a partial update.
-
-Another small issue was reading the total count from the browser: a response header must be listed in CORS `exposedHeaders` before JavaScript can use it across ports. The workspace also initially lacked disk space for the MongoDB image; after clearing regenerable build/cache files and unused images, the database could run locally. The application remains a class exercise with a local database, no authentication and an application-level author deletion guard.
-
-## curl evidence
-
-The following are actual `curl --include` captures from the running API. They include complete status lines, headers and bodies; the creation/deletion examples leave the seed collection unchanged after the sequence. `evidence/curl.md` holds the same captures separately.
-
-# Actual curl evidence
-
-Captured on 2026-11-30 against the running MongoDB-backed API. IDs and timestamps change after reseeding.
-
-### 1. Combined filters and total count
-
-```sh
-curl --include --silent --show-error --request GET 'http://localhost:3000/api/books?genre=fiction&read=true&limit=1&page=1'
-```
-
-```http
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-X-Total-Count: 2
-Content-Type: application/json; charset=utf-8
-Content-Length: 299
-ETag: W/"12b-4d4or4/wyw1hmnwdwUKWzZwhvlo"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-[{"title":"The Left Hand of Darkness","author":{"name":"Ursula K. Le Guin","id":"6b0daa6da3fc21f07e832a34"},"year":1969,"genre":"fiction","read":true,"rating":4,"tags":["science fiction"],"createdAt":"2026-11-30T16:55:09.843Z","updatedAt":"2026-11-30T16:55:09.843Z","id":"6b0daa6da3fc21f07e832a39"}]
-```
-
-### 2. One book with populated author
-
-```sh
-curl --include --silent --show-error --request GET http://localhost:3000/api/books/6b0daa6da3fc21f07e832a38
-```
-
-```http
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 292
-ETag: W/"124-eAkaH0wtZQICvPsMH8BPsGbXY7E"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"title":"A Wizard of Earthsea","author":{"name":"Ursula K. Le Guin","id":"6b0daa6da3fc21f07e832a34"},"year":1968,"genre":"fantasy","read":true,"rating":5,"tags":["classic","magic"],"createdAt":"2026-11-30T16:55:09.843Z","updatedAt":"2026-11-30T16:55:09.843Z","id":"6b0daa6da3fc21f07e832a38"}
-```
-
-### 3. Statistics before creation
-
-```sh
-curl --include --silent --show-error --request GET http://localhost:3000/api/stats
-```
-
-```http
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 111
-ETag: W/"6f-Hl10mb0NJIbl+ZiWMbe9RPd8gHQ"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"total":8,"read":5,"unread":3,"averageRating":4.2,"byGenre":{"fantasy":1,"fiction":4,"history":1,"science":2}}
-```
-
-### 4. Create book and Location header
-
-```sh
-curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"Curl evidence book","author":"6b0daa6da3fc21f07e832a34","year":2020,"genre":"other","read":true,"rating":5,"tags":["Evidence"]}'
-```
-
-```http
-HTTP/1.1 201 Created
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Location: /api/books/6b0daa9ee066293d1f6c5915
-Content-Type: application/json; charset=utf-8
-Content-Length: 281
-ETag: W/"119-WQYNBMCyQSoSWiS8W9JxB4ugOZQ"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"title":"Curl evidence book","author":{"name":"Ursula K. Le Guin","id":"6b0daa6da3fc21f07e832a34"},"year":2020,"genre":"other","read":true,"rating":5,"tags":["evidence"],"createdAt":"2026-11-30T16:55:58.337Z","updatedAt":"2026-11-30T16:55:58.337Z","id":"6b0daa9ee066293d1f6c5915"}
-```
-
-### 5. Statistics after creation
-
-```sh
-curl --include --silent --show-error --request GET http://localhost:3000/api/stats
-```
-
-```http
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 135
-ETag: W/"87-sbFiGluZ78SFI848JYm8Xk63GVw"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"total":9,"read":6,"unread":3,"averageRating":4.333333333333333,"byGenre":{"fantasy":1,"fiction":4,"history":1,"other":1,"science":2}}
-```
-
-### 6. Invalid schema fields and details
-
-```sh
-curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":" ","author":"6b0daa6da3fc21f07e832a34","year":999,"genre":"wrong"}'
-```
-
-```http
-HTTP/1.1 400 Bad Request
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 206
-ETag: W/"ce-sNHZc0UjeFw96sYPx7bRjYYwCB4"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"Validation failed","details":["title: Path `title` is required.","year: Path `year` (999) is less than minimum allowed value (1000).","genre: `wrong` is not a valid enum value for path `genre`."]}
-```
-
-### 7. Unread book cannot have rating
-
-```sh
-curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"Unread example","author":"6b0daa6da3fc21f07e832a34","year":2020,"rating":4}'
-```
-
-```http
-HTTP/1.1 400 Bad Request
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 125
-ETag: W/"7d-NhSMjemHsBjkCNTfsAkHN1++mYs"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"Validation failed","details":["rating: rating must be an integer from 1 to 5 and is allowed only for a read book"]}
-```
-
-### 8. Malformed id
-
-```sh
-curl --include --silent --show-error --request GET http://localhost:3000/api/books/not-an-id
-```
-
-```http
-HTTP/1.1 400 Bad Request
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 28
-ETag: W/"1c-yzeGeFbXoUp71HSkOL6vJVR7Lko"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"Invalid ObjectId"}
-```
-
-### 9. Well-formed missing id
-
-```sh
-curl --include --silent --show-error --request GET http://localhost:3000/api/books/000000000000000000000000
-```
-
-```http
-HTTP/1.1 404 Not Found
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 26
-ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"Book not found"}
-```
-
-### 10. Missing referenced author
-
-```sh
-curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"Missing author example","author":"000000000000000000000000","year":2020}'
-```
-
-```http
-HTTP/1.1 400 Bad Request
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 55
-ETag: W/"37-yWsbHReosiObF/5viKM7NA7QlCU"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"author must be the id of an existing author"}
-```
-
-### 11. Case-insensitive duplicate from database index
-
-```sh
-curl --include --silent --show-error --request POST http://localhost:3000/api/books --header 'Content-Type: application/json' --data '{"title":"CURL EVIDENCE BOOK","author":"6b0daa6da3fc21f07e832a34","year":2020,"genre":"other","read":true,"rating":5,"tags":["Evidence"]}'
-```
-
-```http
-HTTP/1.1 409 Conflict
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 63
-ETag: W/"3f-hqYOddssbPo87/s+PkTQhr4i3bM"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"A record with the same unique fields already exists"}
-```
-
-### 12. Author with books cannot be deleted
-
-```sh
-curl --include --silent --show-error --request DELETE http://localhost:3000/api/authors/6b0daa6da3fc21f07e832a34
-```
-
-```http
-HTTP/1.1 409 Conflict
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 71
-ETag: W/"47-TRKEvkC5/FhT4Bdr3qxdLL3F26U"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"This author still has books. Delete or reassign them first."}
-```
-
-### 13. Delete book with no response body
-
-```sh
-curl --include --silent --show-error --request DELETE http://localhost:3000/api/books/6b0daa9ee066293d1f6c5915
-```
-
-```http
-HTTP/1.1 204 No Content
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-```
-
-### 14. Repeat delete returns not found
-
-```sh
-curl --include --silent --show-error --request DELETE http://localhost:3000/api/books/6b0daa9ee066293d1f6c5915
-```
-
-```http
-HTTP/1.1 404 Not Found
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 26
-ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"Book not found"}
-```
-
-### 15. Statistics after deletion
-
-```sh
-curl --include --silent --show-error --request GET http://localhost:3000/api/stats
-```
-
-```http
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 111
-ETag: W/"6f-Hl10mb0NJIbl+ZiWMbe9RPd8gHQ"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"total":8,"read":5,"unread":3,"averageRating":4.2,"byGenre":{"fantasy":1,"fiction":4,"history":1,"science":2}}
-```
-
-### 16. Invalid repeated query parameter
-
-```sh
-curl --include --silent --show-error --request GET 'http://localhost:3000/api/books?read=true&read=false'
-```
-
-```http
-HTTP/1.1 400 Bad Request
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Access-Control-Expose-Headers: X-Total-Count,Location
-Content-Type: application/json; charset=utf-8
-Content-Length: 42
-ETag: W/"2a-Vi8nB9gvN6h4SWjAeQV37Js+UvA"
-Date: Mon, 30 Nov 2026 16:55:58 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"error":"Repeated query parameter: read"}
-```
-
-## mongosh evidence
-
-Run these from the repository root:
-
-```sh
-docker compose exec -T mongodb mongosh readinglist --quiet --eval 'print("db.books.findOne()"); printjson(db.books.findOne()); print("db.authors.findOne()"); printjson(db.authors.findOne()); print("db.books.getIndexes()"); printjson(db.books.getIndexes()); print("MongoDB version: " + db.version())'
-```
-
-The book's `author` is stored as an ObjectId, not a nested author object; tags are embedded strings. The separate author document holds the name and birth year. The `titleKey_1_author_1` entry has `unique: true`, so its two fields enforce a case-insensitive title per author after normalization. Internal `_id`, `__v` and `titleKey` appear in MongoDB itself but are removed or transformed in API JSON.
-
-Actual output:
+These commands were run with mongosh inside the running MongoDB container against readinglist11. The full bcrypt value is deliberately redacted; the field, algorithm/cost prefix, owner IDs and actual index output remain visible. There is no plaintext password field.
 
 ```text
-db.books.findOne()
+db.users.findOne()
 {
-  _id: ObjectId('6b0daa6da3fc21f07e832a3a'),
-  title: 'The Dispossessed',
-  author: ObjectId('6b0daa6da3fc21f07e832a34'),
-  year: 1974,
-  genre: 'fiction',
-  read: false,
-  rating: null,
-  tags: [
-    'political'
-  ],
-  titleKey: 'the dispossessed',
-  createdAt: ISODate('2026-11-30T16:55:09.843Z'),
-  updatedAt: ISODate('2026-11-30T16:55:09.843Z'),
+  _id: ObjectId('6b130b4110991ed10cee6c51'),
+  email: 'reader1@example.com',
+  passwordHash: '$2b$12$<bcrypt hash redacted>',
+  role: 'user',
+  createdAt: ISODate('2026-12-04T18:49:37.032Z'),
+  updatedAt: ISODate('2026-12-04T18:49:37.032Z'),
   __v: 0
 }
-db.authors.findOne()
+db.books.findOne()
 {
-  _id: ObjectId('6b0daa6da3fc21f07e832a35'),
-  name: 'Aldous Huxley',
-  born: 1894,
-  createdAt: ISODate('2026-11-30T16:55:09.820Z'),
-  updatedAt: ISODate('2026-11-30T16:55:09.820Z'),
+  _id: ObjectId('6b130b4110991ed10cee6c5b'),
+  owner: ObjectId('6b130b4110991ed10cee6c51'),
+  title: 'Brave New World',
+  author: ObjectId('6b130b4110991ed10cee6c55'),
+  year: 1932,
+  genre: 'fiction',
+  read: true,
+  rating: 4,
+  tags: [
+    'dystopia'
+  ],
+  titleKey: 'brave new world',
+  createdAt: ISODate('2026-12-04T18:49:37.660Z'),
+  updatedAt: ISODate('2026-12-04T18:49:37.660Z'),
   __v: 0
 }
 db.books.getIndexes()
@@ -568,13 +147,578 @@ db.books.getIndexes()
   {
     v: 2,
     key: {
+      owner: 1,
       titleKey: 1,
       author: 1
     },
-    name: 'titleKey_1_author_1',
+    name: 'owner_1_titleKey_1_author_1',
     unique: true
   }
 ]
 MongoDB version: 8.3.17
+
+```
+
+# Browser Network preflight evidence
+
+Observed in Chromium through Chrome DevTools Protocol while the real React client called the API across ports. The selected OPTIONS request advertised the Authorization header; the preflight itself did not send the bearer value.
+
+Request:
+
+```json
+{
+  "method": "OPTIONS",
+  "url": "http://localhost:3011/api/books?sort=createdAt&order=asc&page=1&limit=10",
+  "headers": {
+    "Access-Control-Request-Headers": "authorization",
+    "Access-Control-Request-Method": "GET",
+    "Origin": "http://localhost:5181"
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "status": 204,
+  "headers": {
+    "Access-Control-Allow-Headers": "authorization",
+    "Access-Control-Allow-Methods": "GET,HEAD,PUT,PATCH,POST,DELETE",
+    "Access-Control-Allow-Origin": "http://localhost:5181",
+    "Access-Control-Expose-Headers": "X-Total-Count,Location,WWW-Authenticate",
+    "Vary": "Origin, Access-Control-Request-Headers"
+  }
+}
+```
+
+The successful application request followed the preflight. A separate real-browser ordering experiment is in cors-order.json: placing requireAuth before cors rejected OPTIONS with 401 and no allowed-origin header, so the browser did not send the protected GET.
+
+
+# Actual curl evidence
+
+Captured against the running API. Passwords, bearer values and the login token are replaced with labelled placeholders. Other status lines, headers and response fields are preserved. Content-Length is the original length before token redaction. The displayed --data-binary @- reads the shown JSON from stdin; use your private environment values when repeating these requests.
+
+### 1. Register a normal user with no hash
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/register' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"evidence-1796410814696@example.com","password":"<SEED_PASSWORD from local environment>"}
+```
+
+```http
+HTTP/1.1 201 Created
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 170
+ETag: W/"aa-RxWxkqWYzxQJNb2q37dEbKK5zes"
+Date: Fri, 04 Dec 2026 19:00:15 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"email":"evidence-1796410814696@example.com","role":"user","createdAt":"2026-12-04T19:00:15.077Z","updatedAt":"2026-12-04T19:00:15.077Z","id":"6b130dbfac321ace7cf2beeb"}
+```
+
+### 2. Registration ignores an extra admin role
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/register' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"role-1796410814696@example.com","password":"<SEED_PASSWORD from local environment>","role":"admin"}
+```
+
+```http
+HTTP/1.1 201 Created
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 166
+ETag: W/"a6-2KwXpm0nCXUGmtFdL5eit/KFiX4"
+Date: Fri, 04 Dec 2026 19:00:15 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"email":"role-1796410814696@example.com","role":"user","createdAt":"2026-12-04T19:00:15.395Z","updatedAt":"2026-12-04T19:00:15.395Z","id":"6b130dbfac321ace7cf2beec"}
+```
+
+### 3. Duplicate email from the unique index
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/register' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"EVIDENCE-1796410814696@EXAMPLE.COM","password":"<SEED_PASSWORD from local environment>"}
+```
+
+```http
+HTTP/1.1 409 Conflict
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 63
+ETag: W/"3f-hqYOddssbPo87/s+PkTQhr4i3bM"
+Date: Fri, 04 Dec 2026 19:00:15 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"A record with the same unique fields already exists"}
+```
+
+### 4. Invalid email
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/register' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"not-an-email","password":"<SEED_PASSWORD from local environment>"}
+```
+
+```http
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 82
+ETag: W/"52-JK+5RUDrQTOE3EtH3SyVfava0pw"
+Date: Fri, 04 Dec 2026 19:00:16 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Validation failed","details":["email: Enter a plausible email address"]}
+```
+
+### 5. Too short password
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/register' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"short@example.com","password":"short"}
+```
+
+```http
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 79
+ETag: W/"4f-EdwArbDPuXkiO2mIuL1MfdOWegA"
+Date: Fri, 04 Dec 2026 19:00:16 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"password must have at least 8 characters and at most 72 UTF-8 bytes"}
+```
+
+### 6. Successful login returns token and public user
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/login' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"evidence-1796410814696@example.com","password":"<SEED_PASSWORD from local environment>"}
+```
+
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 381
+ETag: W/"17d-IKgdgHdHnV0jDkq+oO02VwdOiQA"
+Date: Fri, 04 Dec 2026 19:00:16 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"token":"<redacted>","user":{"email":"evidence-1796410814696@example.com","role":"user","createdAt":"2026-12-04T19:00:15.077Z","updatedAt":"2026-12-04T19:00:15.077Z","id":"6b130dbfac321ace7cf2beeb"}}
+```
+
+### 7. Wrong password
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/login' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"evidence-1796410814696@example.com","password":"wrong-password"}
+```
+
+```http
+HTTP/1.1 401 Unauthorized
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+Content-Length: 37
+ETag: W/"25-3YG4LRpklFolV4uVOnUIRm2hZA0"
+Date: Fri, 04 Dec 2026 19:00:16 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Invalid email or password"}
+```
+
+### 8. Unknown email has the same response
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/auth/login' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"email":"missing-1796410814696@example.com","password":"wrong-password"}
+```
+
+```http
+HTTP/1.1 401 Unauthorized
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+Content-Length: 37
+ETag: W/"25-3YG4LRpklFolV4uVOnUIRm2hZA0"
+Date: Fri, 04 Dec 2026 19:00:16 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Invalid email or password"}
+```
+
+### 9. Current user with token
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/me' '--header' 'Authorization: Bearer <EVIDENCE_USER_TOKEN>'
+```
+
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 170
+ETag: W/"aa-RxWxkqWYzxQJNb2q37dEbKK5zes"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"email":"evidence-1796410814696@example.com","role":"user","createdAt":"2026-12-04T19:00:15.077Z","updatedAt":"2026-12-04T19:00:15.077Z","id":"6b130dbfac321ace7cf2beeb"}
+```
+
+### 10. Current user without token
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/me'
+```
+
+```http
+HTTP/1.1 401 Unauthorized
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+Content-Length: 35
+ETag: W/"23-5acMW0iwqotvKDNixkkFKwa08HY"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Authentication required"}
+```
+
+### 11. Role changed without re-signing the token
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/me' '--header' 'Authorization: Bearer <TAMPERED_TOKEN>'
+```
+
+```http
+HTTP/1.1 401 Unauthorized
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+Content-Length: 35
+ETag: W/"23-5acMW0iwqotvKDNixkkFKwa08HY"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Authentication required"}
+```
+
+### 12. Expired signed token
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/me' '--header' 'Authorization: Bearer <EXPIRED_TOKEN>'
+```
+
+```http
+HTTP/1.1 401 Unauthorized
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+WWW-Authenticate: Bearer
+Content-Type: application/json; charset=utf-8
+Content-Length: 35
+ETag: W/"23-5acMW0iwqotvKDNixkkFKwa08HY"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Authentication required"}
+```
+
+### 13. Another users book is 404
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/books/6b130b4110991ed10cee6c5d' '--header' 'Authorization: Bearer <READER_ONE_TOKEN>'
+```
+
+```http
+HTTP/1.1 404 Not Found
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 26
+ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Book not found"}
+```
+
+### 14. Body owner is ignored on creation
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/books' '--header' 'Authorization: Bearer <READER_ONE_TOKEN>' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"title":"Ownership evidence 1796410814696","author":"6b130b4110991ed10cee6c54","year":2020,"owner":"6b130b4110991ed10cee6c52"}
+```
+
+```http
+HTTP/1.1 201 Created
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Location: /api/books/6b130dc1ac321ace7cf2beef
+Content-Type: application/json; charset=utf-8
+Content-Length: 324
+ETag: W/"144-uSSLwQF6lXacJ1+QB0NPDuj+thg"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"owner":"6b130b4110991ed10cee6c51","title":"Ownership evidence 1796410814696","author":{"name":"Ursula K. Le Guin","id":"6b130b4110991ed10cee6c54"},"year":2020,"genre":"other","read":false,"rating":null,"tags":[],"createdAt":"2026-12-04T19:00:17.079Z","updatedAt":"2026-12-04T19:00:17.079Z","id":"6b130dc1ac321ace7cf2beef"}
+```
+
+### 15. Normal user cannot delete an author
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'DELETE' 'http://localhost:3011/api/authors/6b130b4110991ed10cee6c54' '--header' 'Authorization: Bearer <READER_ONE_TOKEN>'
+```
+
+```http
+HTTP/1.1 403 Forbidden
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 49
+ETag: W/"31-LtJ9CSxc63A6NgUN9SWIXTjjG8U"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"This action requires an administrator"}
+```
+
+### 16. Normal user may add a shared author
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'POST' 'http://localhost:3011/api/authors' '--header' 'Authorization: Bearer <READER_ONE_TOKEN>' '--header' 'Content-Type: application/json' '--data-binary' '@-'
+```
+
+JSON supplied on stdin (private password replaced):
+
+```json
+{"name":"Unused evidence author 1796410814696"}
+```
+
+```http
+HTTP/1.1 201 Created
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Location: /api/authors/6b130dc1ac321ace7cf2bef0
+Content-Type: application/json; charset=utf-8
+Content-Length: 157
+ETag: W/"9d-vJ3X/eQqZvcR5iSN3cHD4s/b1Hs"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"name":"Unused evidence author 1796410814696","createdAt":"2026-12-04T19:00:17.109Z","updatedAt":"2026-12-04T19:00:17.109Z","id":"6b130dc1ac321ace7cf2bef0"}
+```
+
+### 17. Admin deletes an unused author
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'DELETE' 'http://localhost:3011/api/authors/6b130dc1ac321ace7cf2bef0' '--header' 'Authorization: Bearer <ADMIN_TOKEN>'
+```
+
+```http
+HTTP/1.1 204 No Content
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+
+```
+
+### 18. First users private statistics
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/stats' '--header' 'Authorization: Bearer <READER_ONE_TOKEN>'
+```
+
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 111
+ETag: W/"6f-+nTW+Z6NmDyzn24tHSk+H7OQ9eo"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":6,"read":3,"unread":3,"averageRating":4.333333333333333,"byGenre":{"fantasy":1,"fiction":4,"other":1}}
+```
+
+### 19. Second users different statistics
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/stats' '--header' 'Authorization: Bearer <READER_TWO_TOKEN>'
+```
+
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Content-Type: application/json; charset=utf-8
+Content-Length: 85
+ETag: W/"55-1/nYjDE8pATt/YcCaEi58tpxbzk"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":3,"read":2,"unread":1,"averageRating":4,"byGenre":{"history":1,"science":2}}
+```
+
+### 20. Owned filtered page and total count
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'GET' 'http://localhost:3011/api/books?read=true&limit=1&page=1' '--header' 'Authorization: Bearer <READER_ONE_TOKEN>'
+```
+
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+X-Total-Count: 3
+Content-Type: application/json; charset=utf-8
+Content-Length: 329
+ETag: W/"149-EbBkE9C2KOJCKYwnGe2TQC7PLMw"
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[{"owner":"6b130b4110991ed10cee6c51","title":"A Wizard of Earthsea","author":{"name":"Ursula K. Le Guin","id":"6b130b4110991ed10cee6c54"},"year":1968,"genre":"fantasy","read":true,"rating":5,"tags":["classic","magic"],"createdAt":"2026-12-04T18:49:37.659Z","updatedAt":"2026-12-04T18:49:37.659Z","id":"6b130b4110991ed10cee6c58"}]
+```
+
+### 21. Remove the temporary book
+
+```sh
+curl '--include' '--silent' '--show-error' '--request' 'DELETE' 'http://localhost:3011/api/books/6b130dc1ac321ace7cf2beef' '--header' 'Authorization: Bearer <READER_ONE_TOKEN>'
+```
+
+```http
+HTTP/1.1 204 No Content
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5181
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count,Location,WWW-Authenticate
+Date: Fri, 04 Dec 2026 19:00:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
 
 ```
