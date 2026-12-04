@@ -8,10 +8,11 @@
     "dev": "node --env-file=.env --watch start.js",
     "test": "node --test",
     "seed": "node --env-file=.env seed.js",
-    "seed-admin": "node --env-file=.env seed-admin.js"
+    "seed-admin": "node --env-file=.env seed-admin.js",
+    "init-env": "node create-local-env.js"
   },
   "keywords": [],
-  "author": "Özcan Öztürk",
+  "author": "\u00d6zcan \u00d6zt\u00fcrk",
   "license": "ISC",
   "type": "module",
   "engines": {

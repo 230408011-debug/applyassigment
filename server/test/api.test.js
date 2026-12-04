@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import mongoose from 'mongoose';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -193,4 +196,19 @@ test('seed is repeatable and seed-admin replaces only the intended administrator
     const missing = spawnSync(process.execPath, ['seed-admin.js'], { ...options, env: { ...env, ADMIN_PASSWORD: '' } });
     assert.notEqual(missing.status, 0); assert.match(missing.stderr, /ADMIN_PASSWORD/);
   } finally { await SeedBook.deleteMany({}); await SeedAuthor.deleteMany({}); await SeedUser.deleteMany({}); await connection.close(); }
+});
+
+test('environment generator writes strong private values once and refuses overwriting', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'readinglist-env-'));
+  const script = fileURLToPath(new URL('../create-local-env.js', import.meta.url));
+  try {
+    const first = spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' });
+    assert.equal(first.status, 0);
+    const content = await readFile(join(cwd, '.env'), 'utf8');
+    const values = Object.fromEntries(content.trim().split('\n').map(line => [line.slice(0,line.indexOf('=')),line.slice(line.indexOf('=')+1)]));
+    assert.equal(values.JWT_SECRET.length, 64); assert.ok(values.SEED_PASSWORD.length >= 8);
+    assert.equal(first.stdout.includes(values.JWT_SECRET), false); assert.equal(first.stdout.includes(values.SEED_PASSWORD), false);
+    const second = spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' });
+    assert.notEqual(second.status, 0); assert.equal(content === await readFile(join(cwd,'.env'),'utf8'), true);
+  } finally { await rm(cwd, { recursive: true, force: true }); }
 });
