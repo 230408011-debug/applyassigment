@@ -82,13 +82,13 @@ The API suite passed 20 tests against isolated real MongoDB databases, including
 
 1. **CORS ordering.** In the actual wrong-order browser experiment, OPTIONS returned 401 without Access-Control-Allow-Origin; Chromium reported a blocked preflight and never sent GET. With cors before requireAuth, OPTIONS returned 204 and GET returned 200. The preflight advertises Authorization in Access-Control-Request-Headers but does not carry the bearer token itself.
 
-2. **bcrypt and cost.** SHA-256 is designed to be fast, which helps attackers try many guesses; bcrypt deliberately makes each password guess expensive and includes a salt. Three actual hashes at cost 10 averaged 75.07 ms, while cost 14 averaged 1267.31 ms (about 16.88 times slower) on this machine. Production routes use cost 12; the experiment's timings are machine-dependent.
+2. **bcrypt and cost.** SHA-256 is designed to be fast, which helps attackers try many guesses; bcrypt deliberately makes each password guess expensive and includes a salt. Three actual hashes at cost 10 averaged 75.07 ms, while cost 14 averaged 1267.31 ms (about 16.88 times slower) on this machine. Higher cost raises both attacker guessing time and server CPU/latency per login; production routes use cost 12 and these timings are machine-dependent.
 
 3. **Signed role claims.** Changing a token's payload role to admin without resigning it returned 401 in the actual curl test. jwt.decode could still read the edited admin claim because decoding is not signature verification. Authentication uses jwt.verify with HS256 pinned, then reads the current database user instead of trusting a stale role claim.
 
-4. **401, 403 and 404.** Missing, expired and tampered bearer tokens return 401 with WWW-Authenticate: Bearer. An authenticated reader attempting an admin author deletion receives 403. Reading another user's book returns 404, the same as a missing book, to avoid disclosing ownership or existence.
+4. **401, 403 and 404.** Missing, expired and tampered bearer tokens return 401 with WWW-Authenticate: Bearer. An authenticated reader attempting an admin author deletion receives 403. Reading another user's book returns 404, the same as a missing book, to avoid disclosing ownership or existence. 403/404 would misdescribe missing authentication, 401 would misdescribe a known reader's insufficient role, and 403 on a foreign book would reveal that it exists.
 
-5. **Unknown-user timing.** Six wrong-password requests averaged 317.19 ms and six unknown-email requests averaged 316.56 ms; both returned the same 401 message. Comparing against a cost-12 dummy hash reduces the obvious lookup-only timing difference. Small measurements do not prove constant-time behavior over a network.
+5. **Unknown-user timing.** Six wrong-password requests averaged 317.19 ms and six unknown-email requests averaged 316.56 ms; both returned the same 401 message. Comparing against a cost-12 dummy hash reduces the obvious lookup-only timing difference. Small measurements do not prove constant-time behavior over a network, and the registration endpoint's duplicate-email 409 can still disclose whether an address exists.
 
 6. **Logout and revocation.** I logged out in the browser, confirmed local storage was cleared and the page returned to login, then reused the old token with actual curl: it still returned 200. Client logout removes local credentials but does not revoke a signed token before exp. Immediate server revocation would need a denylist or token-version check; this assignment uses short-lived access tokens without implementing refresh or revocation infrastructure.
 
@@ -102,9 +102,11 @@ Refresh tokens would let a client obtain a new short-lived access token through 
 
 The main implementation challenges were removing the previous Router structure while retaining validation, preventing a restored session's first request from losing its token, and distinguishing bootstrap network errors from invalid credentials. MongoDB also refused index creation with less than its required free disk space; removing regenerable caches restored space without deleting project source or database data. Tests and evidence use isolated data and remove temporary experiment users/books afterward.
 
+For the expired curl case, `server/experiments.js` signed a test-only HS256 token using the private development secret and `expiresIn: -1`, making exp already past. For tampering it split a real token, changed only the decoded payload role and base64url-encoded that payload again, leaving the original signature unchanged. The browser expiration check separately used a one-second token and waited for its expiry; neither experiment weakens production verification.
+
 ## Recorded database output
 
-These commands were run with mongosh inside the running MongoDB container against readinglist11. The full bcrypt value is deliberately redacted; the field, algorithm/cost prefix, owner IDs and actual index output remain visible. There is no plaintext password field.
+These commands were run with mongosh inside the running MongoDB container against readinglist11. The full bcrypt value is deliberately redacted; the field, algorithm/cost prefix, owner IDs and actual index output remain visible. There is no plaintext password field. Book owner and author are stored as separate ObjectId references, rather than embedded user credentials or author documents.
 
 ```text
 db.users.findOne()
