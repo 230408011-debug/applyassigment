@@ -2,8 +2,11 @@ const key = 'reading-list-session';
 export function readSession() {
   try {
     const session = JSON.parse(localStorage.getItem(key));
-    return session && typeof session.token === 'string' && session.user && typeof session.user === 'object'
-      ? { token: session.token, user: session.user } : null;
+    if (session && typeof session.token === 'string' && session.token.length > 0
+      && session.user && typeof session.user.id === 'string' && typeof session.user.email === 'string'
+      && ['user', 'admin'].includes(session.user.role)) return { token: session.token, user: session.user };
+    if (session) localStorage.removeItem(key);
+    return null;
   } catch { return null; }
 }
 export function writeSession(session) {
